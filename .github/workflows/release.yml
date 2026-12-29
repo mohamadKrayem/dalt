@@ -1,0 +1,82 @@
+# Every push to main is tested. When appVersion in gradle.properties has no
+# release yet, that version is also signed, uploaded and released.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Fingerprint of the certificate that signs every official release.
+      CERTIFICATE: e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is this a new version?
+        id: version
+        run: |
+          version=$(sed -n 's/^appVersion=//p' gradle.properties)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::appVersion must look like 1.2.3"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$version")" ]; then
+            echo "Version $version is already released; only testing."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            scripts/release-notes.sh "$version" > "$RUNNER_TEMP/notes.md"
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Test
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Build and sign
+        if: steps.version.outputs.new == 'true'
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          [ -n "$SIGNING_KEYSTORE_BASE64" ] || { echo "::error::The SIGNING_* secrets are not set"; exit 1; }
+          export SIGNING_KEYSTORE="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$SIGNING_KEYSTORE"' EXIT
+          base64 -d <<< "$SIGNING_KEYSTORE_BASE64" > "$SIGNING_KEYSTORE"
+          ./gradlew assembleRelease --no-configuration-cache
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/dalt-$VERSION.apk"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --print-certs "dist/dalt-$VERSION.apk" | grep -q "$CERTIFICATE" \
+            || { echo "::error::Not signed with the release key"; exit 1; }
+          (cd dist && sha256sum "dalt-$VERSION.apk" > "dalt-$VERSION.apk.sha256")
+
+      - name: Upload to storage
+        if: steps.version.outputs.new == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.NEON_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.NEON_SECRET_ACCESS_KEY }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/publish-storage.sh "$VERSION" "dist/dalt-$VERSION.apk"
+
+      # Last, because the tag it creates marks the version as released.
+      - name: Create the GitHub release
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" \
+            --title "Dalt $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
