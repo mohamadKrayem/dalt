@@ -67,8 +67,9 @@ e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
 ## Good to know
 
 - Android allows one active VPN at a time, so Dalt can't run together with another VPN.
-- Leave **Block connections without VPN** off in Android's VPN settings. Otherwise apps that you did
-  *not* block can lose their connection.
+- When Dalt is off, it leaves nothing behind: no tunnel, no background service, no notification.
+- On Android 7.0 to 8.0, leave **Always-on VPN** and **Block connections without VPN** off in Android's VPN
+  settings. On newer versions, Android doesn't offer them for Dalt.
 - Sites are blocked as a whole. A single page can't be blocked, because HTTPS hides its address.
 - Apps that use their own encrypted DNS can get around site blocking. App blocking isn't affected.
 - While sites are blocked, lookups for other sites go to your network's DNS server unencrypted.

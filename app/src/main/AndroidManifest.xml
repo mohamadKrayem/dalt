@@ -65,6 +65,9 @@
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
+            <!-- Otherwise users could choose "Block connections without VPN", which cuts off
+                 all internet while Dalt is off. BootReceiver already resumes blocking. -->
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false" />
         </service>
 
         <receiver android:name=".BootReceiver" android:exported="true">

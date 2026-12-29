@@ -19,6 +19,7 @@ import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import android.util.Log
 import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Keeps a local VPN tunnel that matches the rules for the current connection:
@@ -42,7 +43,7 @@ class BlockVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
     private var relay: Relay? = null
     private var plan: Plan? = null
-    private var tunnelCount = 0
+    private var lastStart = 0
     @Volatile private var connection = Connection()
     @Volatile private var domains = emptySet<String>()
 
@@ -54,6 +55,7 @@ class BlockVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         prefs = Prefs(this)
         owner = ConnectionOwner(this)
         worker = Handler(HandlerThread("dalt").apply { start() }.looper)
@@ -66,9 +68,10 @@ class BlockVpnService : VpnService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         // Every start must reach startForeground, even when we stop right after.
         showNotification()
-        // Android's "Always-on VPN" starts the service itself, with this action.
+        // Android's "Always-on VPN" (possible up to Android 8.0) starts the service itself, with this action.
         if (intent?.action == SERVICE_INTERFACE) prefs.enabled = true
 
         if (!prefs.enabled) {
@@ -82,7 +85,8 @@ class BlockVpnService : VpnService() {
     private fun shutDown() {
         worker.post(::closeTunnel)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Does nothing if blocking was turned on again in the meantime.
+        stopSelf(lastStart)
     }
 
     /** Another VPN took over, or the user disconnected us in system settings. */
@@ -92,6 +96,7 @@ class BlockVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        running = false
         unregisterReceiver(packageAdded)
         monitor.stop()
         worker.post(::closeTunnel)
@@ -133,7 +138,7 @@ class BlockVpnService : VpnService() {
         if (prepare(this) != null) return false
         // Every tunnel gets a fresh address: when Android removes the old tunnel it
         // kills all sockets on that address, which would include the new relay's.
-        val local = InetAddress.getByAddress(byteArrayOf(10, 1, (100 + tunnelCount++ % 100).toByte(), 1))
+        val local = InetAddress.getByAddress(byteArrayOf(10, 1, (100 + tunnelCount.getAndIncrement() % 100).toByte(), 1))
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(Relay.MTU)
@@ -239,6 +244,12 @@ class BlockVpnService : VpnService() {
         private const val CHANNEL = "blocking"
         private const val NOTIFICATION = 1
 
+        /** Whether the service exists. Only used on the main thread. */
+        private var running = false
+
+        /** Counts on when the service restarts, as its old tunnel may still be closing. */
+        private val tunnelCount = AtomicInteger()
+
         fun connectionName(type: NetworkType?) = when (type) {
             NetworkType.WIFI -> R.string.on_wifi
             NetworkType.MOBILE -> R.string.on_mobile
@@ -260,6 +271,23 @@ class BlockVpnService : VpnService() {
         fun switch(context: Context, on: Boolean) {
             Prefs(context).enabled = on
             sync(context)
+        }
+
+        /**
+         * Makes the main switch true to its word: resumes blocking if Android ended the service
+         * (reboot, app update, force stop), and turns the switch off if permission is gone.
+         */
+        fun resume(context: Context) {
+            val prefs = Prefs(context)
+            when {
+                !prefs.enabled -> return
+                // prepare() is only asked while enabled: it would push out another active VPN.
+                prepare(context) != null -> {
+                    prefs.enabled = false
+                    if (running) sync(context) // Lets the service end itself.
+                }
+                !running -> sync(context)
+            }
         }
 
         /** Applies the current [Prefs]. */

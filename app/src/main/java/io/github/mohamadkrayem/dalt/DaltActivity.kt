@@ -81,8 +81,7 @@ abstract class DaltActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // prepare() is only asked while enabled: it would push out another active VPN.
-        if (prefs.enabled && VpnService.prepare(this) != null) prefs.enabled = false
+        BlockVpnService.resume(this)
         prefs.addListener(prefsListener)
         readPrefs()
         monitor.start()

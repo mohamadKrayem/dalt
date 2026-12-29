@@ -9,6 +9,9 @@ publishes the section that matches `appVersion` in `gradle.properties`.
   at a time. Your list from 1.0.0 becomes "Rule 1".
 - **Quick Settings tile:** tap it to turn blocking on or off, hold it to switch single rules.
 - **Permission pop-up:** explains each permission, asks for it, and leads to where you can change it.
+- **Off means off:** Android no longer offers "Block connections without VPN" for Dalt, which could
+  cut off the whole phone while Dalt was off (Android 8.1 and newer). Switching off and on quickly is
+  reliable, and blocking resumes after a force stop once you open Dalt.
 
 ## 1.0.0
 

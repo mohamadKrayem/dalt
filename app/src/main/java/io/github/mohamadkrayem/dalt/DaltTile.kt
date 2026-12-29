@@ -28,6 +28,7 @@ class DaltTile : TileService() {
     }
 
     override fun onStartListening() {
+        BlockVpnService.resume(this)
         prefs.addListener(prefsListener)
         show()
     }
