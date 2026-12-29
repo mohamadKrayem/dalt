@@ -1,5 +1,12 @@
 # Dalt 𐤃𐤋𐤕
 
+[![Latest release](https://img.shields.io/github/v/release/mohamadKrayem/dalt?label=release)](https://github.com/mohamadKrayem/dalt/releases/latest)
+[![Release pipeline](https://github.com/mohamadKrayem/dalt/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/mohamadKrayem/dalt/actions/workflows/release.yml)
+![Android 7.0+](https://img.shields.io/badge/Android-7.0%2B-3ddc84?logo=android&logoColor=white)
+[![MIT license](https://img.shields.io/github/license/mohamadKrayem/dalt)](LICENSE)
+
+**[Download](https://github.com/mohamadKrayem/dalt/releases/latest)** · **[How it works](https://dalt-app.netlify.app)** · **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)**
+
 Dalt blocks internet access on Android for the apps and sites you choose. It needs no root
 and no account, has no ads, and sends nothing to any server of its own.
 
@@ -16,7 +23,7 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Rules:** group apps and sites into rules, and turn on one or several at a time.
 - **Quick Settings tile:** turn blocking on or off next to Wi-Fi and brightness. Hold the tile to switch single rules.
 
-[How it works behind the scenes](https://dalt-app.netlify.app)
+The [documentation](https://dalt-app.netlify.app) explains, with drawings, how it works behind the scenes.
 
 ## Install
 

@@ -1,0 +1,37 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: If possible, list the steps that lead to it.
+    validations:
+      required: true
+  - type: input
+    id: dalt
+    attributes:
+      label: Dalt version
+      placeholder: 1.1.0
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: Pixel 8, Android 15
+    validations:
+      required: true
+  - type: dropdown
+    id: blocked
+    attributes:
+      label: What was being blocked?
+      options: [Only apps, Only sites, Apps and sites, Not relevant]
+    validations:
+      required: true
+  - type: input
+    id: network
+    attributes:
+      label: Connection and Private DNS setting
+      placeholder: Wi-Fi, Private DNS on Automatic

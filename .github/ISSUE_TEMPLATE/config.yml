@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How Dalt works, and what it can't do
+    url: https://dalt-app.netlify.app
+    about: Many questions about blocking are answered here.
