@@ -8,20 +8,28 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.concurrent.thread
 
 /** State and actions shared by the app itself and the panel behind the Quick Settings tile. */
 abstract class DaltActivity : ComponentActivity() {
@@ -48,6 +56,17 @@ abstract class DaltActivity : ComponentActivity() {
         private set
     var tileHelp by mutableStateOf(false)
         private set
+
+    /** The app lock. */
+    var lockOn by mutableStateOf(false)
+        private set
+    var lockFingerprint by mutableStateOf(false)
+        private set
+    var lockDelayed by mutableStateOf(false)
+        private set
+    var fingerprintAvailable by mutableStateOf(false)
+        private set
+    val locked get() = lockOn && !Lock.open
 
     /** The user turned blocking on, but VPN permission has to come first. */
     private var turnOnWhenAllowed = false
@@ -81,6 +100,7 @@ abstract class DaltActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Lock.entered()
         BlockVpnService.resume(this)
         prefs.addListener(prefsListener)
         readPrefs()
@@ -95,6 +115,7 @@ abstract class DaltActivity : ComponentActivity() {
     override fun onStop() {
         monitor.stop()
         prefs.removeListener(prefsListener)
+        Lock.left(delayed = prefs.lockDelayed, rotating = isChangingConfigurations)
         super.onStop()
     }
 
@@ -102,6 +123,12 @@ abstract class DaltActivity : ComponentActivity() {
         enabled = prefs.enabled
         rules = prefs.rules
         tileAdded = prefs.tileAdded
+        lockOn = prefs.lockPassword != null
+        lockFingerprint = prefs.lockFingerprint
+        lockDelayed = prefs.lockDelayed
+        // Keeps the contents out of the list of recent apps.
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!lockOn)
+        else window.setFlags(if (lockOn) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     protected fun saveRules(changed: List<Rule>) {
@@ -135,7 +162,92 @@ abstract class DaltActivity : ComponentActivity() {
         vpnAllowed = vpn == AppOpsManager.MODE_ALLOWED
         if (vpnAllowed) vpnRefused = false
         notificationsAllowed = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+        fingerprintAvailable = when {
+            Build.VERSION.SDK_INT >= 30 -> getSystemService(BiometricManager::class.java)
+                .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+            Build.VERSION.SDK_INT == 29 -> {
+                @Suppress("DEPRECATION")
+                getSystemService(BiometricManager::class.java).canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+            }
+            Build.VERSION.SDK_INT == 28 -> packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+            else -> false
+        }
     }
+
+    // ---- App lock ----
+
+    /** Turns the lock on with a new password, or changes the password. */
+    fun setPassword(password: String, onDone: () -> Unit) = thread {
+        val hash = Passwords.hash(password)
+        runOnUiThread {
+            Lock.open = true
+            prefs.lockPassword = hash
+            prefs.lockFailures = 0
+            readPrefs()
+            onDone()
+        }
+    }
+
+    fun removeLock() {
+        prefs.lockPassword = null
+        prefs.lockFingerprint = false
+        readPrefs()
+    }
+
+    fun useFingerprint(on: Boolean) {
+        prefs.lockFingerprint = on
+        readPrefs()
+    }
+
+    fun delayLock(on: Boolean) {
+        prefs.lockDelayed = on
+        readPrefs()
+    }
+
+    /** How long the user still has to wait after too many wrong passwords. */
+    fun passwordWaitMs(): Long {
+        val now = SystemClock.elapsedRealtime()
+        // That clock starts again with the phone, and so does the wait.
+        if (now < prefs.lockFailedAt) prefs.lockFailedAt = 0
+        return (prefs.lockFailedAt + Passwords.waitMs(prefs.lockFailures) - now).coerceAtLeast(0)
+    }
+
+    fun tryPassword(password: String, onResult: (Boolean) -> Unit) {
+        val stored = prefs.lockPassword ?: return onResult(true)
+        // Counted before checking, so ending the app in between doesn't help.
+        prefs.lockFailures++
+        prefs.lockFailedAt = SystemClock.elapsedRealtime()
+        thread {
+            val right = Passwords.matches(password, stored)
+            runOnUiThread {
+                if (right) prefs.lockFailures = 0
+                onResult(right)
+            }
+        }
+    }
+
+    /** Shows Android's fingerprint question. Its other button leads back to the password. */
+    fun askFingerprint(onSuccess: () -> Unit) {
+        if (Build.VERSION.SDK_INT < 28) return
+        val prompt = BiometricPrompt.Builder(this)
+            .setTitle(getString(R.string.fingerprint_question))
+            .setNegativeButton(getString(R.string.use_password), mainExecutor) { _, _ -> }
+        if (Build.VERSION.SDK_INT >= 30) prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+        prompt.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                prefs.lockFailures = 0
+                onSuccess()
+            }
+
+            override fun onAuthenticationError(code: Int, message: CharSequence) {
+                // For example after too many wrong fingers. Leaving the prompt needs no message.
+                val left = code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
+                if (!left) Toast.makeText(this@DaltActivity, message, Toast.LENGTH_LONG).show()
+            }
+        })
+    }
+
+    // ---- Setup pop-up ----
 
     fun openSetup() {
         setupOpen = true

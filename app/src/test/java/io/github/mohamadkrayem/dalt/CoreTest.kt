@@ -52,6 +52,18 @@ class CoreTest {
         assertEquals(emptyList<Rule>(), Rule.fromJson(Rule.toJson(emptyList())))
     }
 
+    @Test fun checksPasswords() {
+        val stored = Passwords.hash("ليل 1234")
+        assertTrue(Passwords.matches("ليل 1234", stored))
+        for (wrong in listOf("", "1234", "ليل 1235", "ليل 1234 ")) assertFalse(wrong, Passwords.matches(wrong, stored))
+        assertFalse(stored.contains("1234:"))
+        assertNotEquals(stored, Passwords.hash("ليل 1234")) // Every hash has its own salt.
+    }
+
+    @Test fun slowsDownGuessing() {
+        assertEquals(listOf(0L, 0L, 30_000L, 60_000L, 120_000L, 900_000L, 900_000L), listOf(0, 4, 5, 6, 7, 10, 1000).map(Passwords::waitMs))
+    }
+
     private fun name(n: String) = ByteArrayOutputStream().apply {
         n.split('.').forEach { write(it.length); write(it.toByteArray()) }
         write(0)

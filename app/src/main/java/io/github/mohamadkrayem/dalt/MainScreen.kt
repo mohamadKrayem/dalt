@@ -61,9 +61,10 @@ fun MainScreen(ui: MainActivity) {
     // The rule being edited, and whether it was only just added.
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var isNew by rememberSaveable { mutableStateOf(false) }
+    var lockOpen by remember { mutableStateOf(false) }
     val rule = ui.rules.find { it.id == editing }
 
-    if (rule == null) Home(ui, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
+    if (rule == null) Home(ui, onLock = { lockOpen = true }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
     else RuleEditor(
         ui, rule,
         onClose = {
@@ -72,10 +73,11 @@ fun MainScreen(ui: MainActivity) {
         },
     )
     if (ui.setupOpen) SetupSheet(ui)
+    if (lockOpen) LockSheet(ui, onClose = { lockOpen = false })
 }
 
 @Composable
-private fun Home(ui: MainActivity, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
+private fun Home(ui: MainActivity, onLock: () -> Unit, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
     Scaffold(
         floatingActionButton = {
             // The variant with separate text and icon hides its text from screen readers.
@@ -92,6 +94,7 @@ private fun Home(ui: MainActivity, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                    IconButton(onLock) { Icon(R.drawable.ic_lock, label = R.string.app_lock) }
                     IconButton(ui::openSetup) {
                         BadgedBox({ if (!ui.vpnAllowed || !ui.notificationsAllowed) Badge() }) {
                             Icon(R.drawable.ic_tune, label = R.string.permissions)

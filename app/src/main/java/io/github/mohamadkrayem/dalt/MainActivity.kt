@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import kotlin.concurrent.thread
 
@@ -24,7 +25,11 @@ class MainActivity : DaltActivity() {
             if (!prefs.welcomed) openSetup()
             readIntent(intent)
         }
-        setContent { DaltTheme { MainScreen(this) } }
+        setContent {
+            // Brings the user back to where they were before Dalt locked itself.
+            val state = rememberSaveableStateHolder()
+            DaltTheme { if (locked) LockScreen(this) else state.SaveableStateProvider("main") { MainScreen(this) } }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

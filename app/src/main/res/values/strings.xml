@@ -59,6 +59,33 @@
     <string name="no_sites">No sites blocked yet</string>
     <string name="private_dns">Sites aren\u2019t being blocked, because Private DNS is set to %s. Set it to Automatic or Off in Android\u2019s network settings.</string>
 
+    <string name="app_lock">App lock</string>
+    <string name="lock_text">Dalt asks for a password before anyone can open it or use its Quick Settings tile. Blocking keeps running while it is locked.</string>
+    <string name="lock_is_on">App lock is on</string>
+    <string name="lock_on_text">Dalt locks itself when you leave it.</string>
+    <string name="lock_confirm">Confirm it\u2019s you</string>
+    <string name="locked_title">Dalt is locked</string>
+    <string name="password">Dalt password</string>
+    <string name="new_password">New password</string>
+    <string name="repeat_password">Repeat password</string>
+    <string name="password_length">Minimum length: %d</string>
+    <string name="password_wrong">Wrong password</string>
+    <string name="password_wait">Too many wrong passwords. Try again in %s</string>
+    <string name="passwords_differ">The passwords don\u2019t match</string>
+    <string name="no_recovery">Remember this password. Dalt has no account, so nobody can reset it for you. Without it, you can only clear Dalt\u2019s data in Android\u2019s settings, which deletes your rules.</string>
+    <string name="unlock">Unlock</string>
+    <string name="fingerprint">Fingerprint</string>
+    <string name="fingerprint_text">Every fingerprint saved on this phone unlocks Dalt. On some phones, so does the face.</string>
+    <string name="fingerprint_question">Unlock Dalt</string>
+    <string name="use_fingerprint">Use fingerprint</string>
+    <string name="use_password">Use password</string>
+    <string name="lock_delay">Lock after 1 minute</string>
+    <string name="lock_delay_text">Returning within a minute needs no password.</string>
+    <string name="change_password">Change password</string>
+    <string name="turn_lock_on">Turn on</string>
+    <string name="turn_lock_off">Turn off app lock</string>
+    <string name="save">Save</string>
+
     <string name="permissions">Permissions</string>
     <string name="setup_title">Dalt needs your OK</string>
     <string name="setup_title_ready">Dalt is ready</string>

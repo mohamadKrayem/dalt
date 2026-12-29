@@ -3,6 +3,11 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.2.0
+
+- **App lock:** protect Dalt with its own password, and optionally a fingerprint. It covers the app,
+  the Quick Settings tile and the panel behind it. Blocking keeps running while Dalt is locked.
+
 ## 1.1.0
 
 - **Rules:** group apps and sites into as many rules as you like, and turn on one or several

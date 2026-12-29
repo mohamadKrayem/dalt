@@ -40,9 +40,10 @@ class DaltTile : TileService() {
 
     private fun toggle() {
         when {
+            prefs.lockPassword != null -> open(Intent(this, UnlockActivity::class.java).putExtra(UnlockActivity.TURN_ON, !prefs.enabled))
             prefs.enabled -> BlockVpnService.switch(this, false)
             VpnService.prepare(this) == null -> BlockVpnService.switch(this, true)
-            else -> openApp()
+            else -> open(Intent(this, MainActivity::class.java).putExtra(MainActivity.ASK_AND_TURN_ON, true))
         }
         show()
     }
@@ -63,12 +64,10 @@ class DaltTile : TileService() {
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated") // The replacement needs Android 14.
-    private fun openApp() {
-        val intent = Intent(this, MainActivity::class.java)
-            .putExtra(MainActivity.ASK_AND_TURN_ON, true)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    private fun open(intent: Intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (Build.VERSION.SDK_INT >= 34) {
-            startActivityAndCollapse(PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE))
+            startActivityAndCollapse(PendingIntent.getActivity(this, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         } else {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)

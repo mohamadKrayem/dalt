@@ -17,7 +17,13 @@ class PanelActivity : DaltActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            DaltTheme { if (setupOpen) SetupSheet(this) else Panel(this) }
+            DaltTheme {
+                when {
+                    locked -> LockedSheet(this)
+                    setupOpen -> SetupSheet(this)
+                    else -> Panel(this)
+                }
+            }
         }
     }
 }

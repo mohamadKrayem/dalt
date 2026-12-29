@@ -35,6 +35,29 @@ class Prefs(private val context: Context) {
         get() = prefs.getBoolean("tileAdded", false)
         set(value) = prefs.edit { putBoolean("tileAdded", value) }
 
+    /** Hash of the app lock's password; null while the lock is off. */
+    var lockPassword: String?
+        get() = prefs.getString("lockPassword", null)
+        set(value) = prefs.edit { putString("lockPassword", value) }
+
+    /** The fingerprint may replace the password. */
+    var lockFingerprint: Boolean
+        get() = prefs.getBoolean("lockFingerprint", false)
+        set(value) = prefs.edit { putBoolean("lockFingerprint", value) }
+
+    /** Dalt stays unlocked for a minute after the user leaves it. */
+    var lockDelayed: Boolean
+        get() = prefs.getBoolean("lockDelayed", false)
+        set(value) = prefs.edit { putBoolean("lockDelayed", value) }
+
+    /** Wrong passwords in a row, and when the last one was entered, in time since the phone started. */
+    var lockFailures: Int
+        get() = prefs.getInt("lockFailures", 0)
+        set(value) = prefs.edit(commit = true) { putInt("lockFailures", value) }
+    var lockFailedAt: Long
+        get() = prefs.getLong("lockFailedAt", 0)
+        set(value) = prefs.edit(commit = true) { putLong("lockFailedAt", value) }
+
     fun addListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(l)
     fun removeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(l)
 

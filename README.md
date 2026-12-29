@@ -21,6 +21,7 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Apps:** block each app on Wi-Fi, on mobile data, or on both.
 - **Sites:** block a whole site and its subdomains, in every app.
 - **Rules:** group apps and sites into rules, and turn on one or several at a time.
+- **App lock:** protect Dalt and its tile with a password or fingerprint.
 - **Quick Settings tile:** turn blocking on or off next to Wi-Fi and brightness. Hold the tile to switch single rules.
 
 The [documentation](https://dalt-app.netlify.app) explains, with drawings, how it works behind the scenes.
@@ -55,7 +56,7 @@ To update, install the newer version over the old one. Your rules are kept.
 Each release has a `.sha256` file. With both files in the same folder on a computer:
 
 ```bash
-sha256sum -c dalt-1.1.0.apk.sha256
+sha256sum -c dalt-1.2.0.apk.sha256
 ```
 
 Official releases are signed with a certificate that has this SHA-256 fingerprint:
@@ -67,6 +68,8 @@ e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
 ## Good to know
 
 - Android allows one active VPN at a time, so Dalt can't run together with another VPN.
+- The app lock can't stop someone who can unlock your phone from force-stopping or uninstalling Dalt in Android's settings.
+- A forgotten Dalt password can't be recovered.
 - When Dalt is off, it leaves nothing behind: no tunnel, no background service, no notification.
 - On Android 7.0 to 8.0, leave **Always-on VPN** and **Block connections without VPN** off in Android's VPN
   settings. On newer versions, Android doesn't offer them for Dalt.
