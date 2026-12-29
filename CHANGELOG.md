@@ -7,6 +7,7 @@ publishes the section that matches `appVersion` in `gradle.properties`.
 
 - **App lock:** protect Dalt with its own password, and optionally a fingerprint. It covers the app,
   the Quick Settings tile and the panel behind it. Blocking keeps running while Dalt is locked.
+- **Landscape:** buttons no longer slip under Android's navigation bar.
 
 ## 1.1.0
 
