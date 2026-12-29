@@ -60,7 +60,10 @@ private fun UnlockForm(ui: DaltActivity, @StringRes title: Int, onUnlock: () -> 
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     LifecycleStartEffect(fingerprint) {
-        val job = scope.launch { if (fingerprint) owner.lifecycle.withResumed { ui.askFingerprint(onUnlock) } }
+        val job = scope.launch {
+            delay(300) // Android can leave a prompt behind when two follow each other too closely.
+            if (fingerprint) owner.lifecycle.withResumed { ui.askFingerprint(onUnlock) }
+        }
         onStopOrDispose { job.cancel() }
     }
     val submit = {

@@ -32,7 +32,7 @@ object Lock {
 /** Stores passwords only as slow, salted hashes. */
 object Passwords {
     const val MIN_LENGTH = 4
-    private const val ROUNDS = 150_000
+    private const val ROUNDS = 50_000
     private const val FREE_ATTEMPTS = 5
 
     fun hash(password: String, salt: ByteArray = ByteArray(16).also(SecureRandom()::nextBytes), rounds: Int = ROUNDS): String {

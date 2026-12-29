@@ -71,6 +71,11 @@ abstract class DaltActivity : ComponentActivity() {
     /** The user turned blocking on, but VPN permission has to come first. */
     private var turnOnWhenAllowed = false
 
+    private var fingerprintPrompt: CancellationSignal? = null
+
+    /** We are leaving this screen by ourselves, not the user. */
+    private var openingOther = false
+
     // Must stay referenced: Android holds this listener only weakly. It also
     // catches the service turning itself off when another VPN takes over.
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> readPrefs() }
@@ -107,12 +112,26 @@ abstract class DaltActivity : ComponentActivity() {
         monitor.start()
     }
 
+    /** Home or the list of recent apps: lock at once, as onStop() can come seconds later. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!openingOther && !prefs.lockDelayed) Lock.open = false
+    }
+
+    /** Also covers every other way to start an activity, such as Android's VPN question. */
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        openingOther = true
+        super.startActivityForResult(intent, requestCode, options)
+    }
+
     override fun onResume() {
         super.onResume()
+        openingOther = false
         readPermissions() // They may have changed in Android's settings.
     }
 
     override fun onStop() {
+        closeFingerprint()
         monitor.stop()
         prefs.removeListener(prefsListener)
         Lock.left(delayed = prefs.lockDelayed, rotating = isChangingConfigurations)
@@ -220,7 +239,8 @@ abstract class DaltActivity : ComponentActivity() {
         thread {
             val right = Passwords.matches(password, stored)
             runOnUiThread {
-                if (right) prefs.lockFailures = 0
+                // The wait starts now, however long the check took.
+                if (right) prefs.lockFailures = 0 else prefs.lockFailedAt = SystemClock.elapsedRealtime()
                 onResult(right)
             }
         }
@@ -233,7 +253,9 @@ abstract class DaltActivity : ComponentActivity() {
             .setTitle(getString(R.string.fingerprint_question))
             .setNegativeButton(getString(R.string.use_password), mainExecutor) { _, _ -> }
         if (Build.VERSION.SDK_INT >= 30) prompt.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-        prompt.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+        closeFingerprint()
+        val signal = CancellationSignal().also { fingerprintPrompt = it }
+        prompt.build().authenticate(signal, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 prefs.lockFailures = 0
                 onSuccess()
@@ -245,6 +267,12 @@ abstract class DaltActivity : ComponentActivity() {
                 if (!left) Toast.makeText(this@DaltActivity, message, Toast.LENGTH_LONG).show()
             }
         })
+    }
+
+    /** Takes our question back; otherwise it could show up again over another screen. */
+    private fun closeFingerprint() {
+        fingerprintPrompt?.cancel()
+        fingerprintPrompt = null
     }
 
     // ---- Setup pop-up ----
@@ -282,6 +310,7 @@ abstract class DaltActivity : ComponentActivity() {
             (!prefs.askedNotifications || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
         if (canAsk) {
             prefs.askedNotifications = true
+            openingOther = true
             notificationConsent.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else changeNotifications()
     }

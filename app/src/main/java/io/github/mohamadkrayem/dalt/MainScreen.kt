@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -79,6 +80,8 @@ fun MainScreen(ui: MainActivity) {
 @Composable
 private fun Home(ui: MainActivity, onLock: () -> Unit, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
     Scaffold(
+        // In landscape, Android's buttons or the camera can be at the side.
+        Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
         floatingActionButton = {
             // The variant with separate text and icon hides its text from screen readers.
             ExtendedFloatingActionButton(onAdd) {
