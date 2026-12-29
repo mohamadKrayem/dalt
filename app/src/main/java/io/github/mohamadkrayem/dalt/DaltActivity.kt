@@ -186,6 +186,7 @@ abstract class DaltActivity : ComponentActivity() {
 
     private fun ask(turnOn: Waiting) {
         waiting = turnOn
+        readPermissions()
         setupOpen = true
     }
 
