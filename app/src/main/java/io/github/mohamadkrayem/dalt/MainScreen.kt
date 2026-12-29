@@ -3,35 +3,33 @@ package io.github.mohamadkrayem.dalt
 import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
@@ -60,24 +58,66 @@ fun DaltTheme(content: @Composable () -> Unit) {
 
 @Composable
 fun MainScreen(ui: MainActivity) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // The rule being edited, and whether it was only just added.
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    var isNew by rememberSaveable { mutableStateOf(false) }
+    val rule = ui.rules.find { it.id == editing }
+
+    if (rule == null) Home(ui, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
+    else RuleEditor(
+        ui, rule,
+        onClose = {
+            editing = null
+            if (isNew && rule.isEmpty) ui.deleteRule(rule.id)
+        },
+    )
+    if (ui.setupOpen) SetupSheet(ui)
+}
+
+@Composable
+private fun Home(ui: MainActivity, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
     Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(R.drawable.ic_apps) }, label = { Text(stringResource(R.string.tab_apps)) })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(R.drawable.ic_globe) }, label = { Text(stringResource(R.string.tab_sites)) })
+        floatingActionButton = {
+            // The variant with separate text and icon hides its text from screen readers.
+            ExtendedFloatingActionButton(onAdd) {
+                Icon(R.drawable.ic_add)
+                Text(stringResource(R.string.new_rule), Modifier.padding(start = 12.dp))
             }
         },
     ) { padding ->
-        Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
-            StatusCard(ui)
-            if (tab == 0) AppsTab(ui) else SitesTab(ui)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(
+            top = padding.calculateTopPadding(),
+            bottom = padding.calculateBottomPadding() + 96.dp, // Room for the button.
+        )) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                    IconButton(ui::openSetup) {
+                        BadgedBox({ if (!ui.vpnAllowed || !ui.notificationsAllowed) Badge() }) {
+                            Icon(R.drawable.ic_tune, label = R.string.permissions)
+                        }
+                    }
+                }
+            }
+            item { StatusCard(ui) }
+            items(ui.rules, key = { it.id }) { rule ->
+                RuleCard(rule, applied = ui.enabled, onSwitch = { ui.switchRule(rule, it) }, onClick = { onEdit(rule) })
+            }
+            if (ui.rules.isEmpty()) item {
+                Text(
+                    stringResource(R.string.no_rules),
+                    Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 48.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }
 
+/** The main switch. */
 @Composable
-private fun StatusCard(ui: MainActivity) {
+fun StatusCard(ui: DaltActivity) {
     val on = ui.enabled
     val color by animateColorAsState(
         if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest, label = "card"
@@ -94,10 +134,12 @@ private fun StatusCard(ui: MainActivity) {
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
                 Text(stringResource(if (on) R.string.protection_on else R.string.protection_off), style = MaterialTheme.typography.titleLarge)
                 if (on) {
-                    val apps = Rules.blockedOn(ui.connection.type, ui.wifi, ui.mobile).size
-                    val sites = if (ui.connection.privateDns == null) ui.domains.size else 0
                     Text(stringResource(BlockVpnService.connectionName(ui.connection.type)), style = MaterialTheme.typography.bodyMedium)
-                    Text(BlockVpnService.summary(LocalResources.current, apps, sites), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (ui.rules.none { it.on }) stringResource(R.string.no_active_rules)
+                        else BlockVpnService.summary(LocalResources.current, Rules.combine(ui.rules), ui.connection),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 } else {
                     Text(stringResource(R.string.off_hint), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -107,189 +149,66 @@ private fun StatusCard(ui: MainActivity) {
     }
 }
 
-// ---- Apps ----
-
+/** One rule with its switch. It looks faded unless it is being [applied]. */
 @Composable
-private fun ColumnScope.AppsTab(ui: MainActivity) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var onlyBlocked by rememberSaveable { mutableStateOf(false) }
-    var showSystem by rememberSaveable { mutableStateOf(false) }
-    val apps = ui.apps
-    if (apps == null) {
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator() }
-        return
-    }
-    val text = query.trim()
-    val shown = apps.filter { app ->
-        val blocked = app.name in ui.wifi || app.name in ui.mobile
-        (if (onlyBlocked) blocked else showSystem || !app.isSystem) &&
-            (app.label.contains(text, true) || app.name.contains(text, true))
-    }
-
-    TextField(
-        value = query,
-        onValueChange = { query = it },
-        placeholder = { Text(stringResource(R.string.search)) },
-        leadingIcon = { Icon(R.drawable.ic_search) },
-        trailingIcon = {
-            if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(R.drawable.ic_close, label = R.string.clear) }
-        },
-        singleLine = true,
-        shape = CircleShape,
-        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+fun RuleCard(rule: Rule, applied: Boolean, onSwitch: (Boolean) -> Unit, onClick: (() -> Unit)? = null) {
+    val strength by animateFloatAsState(if (applied && rule.on) 1f else 0.6f, label = "rule")
+    val name = rule.name.ifBlank { stringResource(R.string.unnamed) }
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
-        FilterChip(onlyBlocked, { onlyBlocked = !onlyBlocked }, { Text(stringResource(R.string.filter_blocked)) })
-        FilterChip(showSystem, { showSystem = !showSystem }, { Text(stringResource(R.string.filter_system)) }, enabled = !onlyBlocked)
-        Spacer(Modifier.weight(1f))
-        Box {
-            var open by remember { mutableStateOf(false) }
-            IconButton({ open = true }) { Icon(R.drawable.ic_more, label = R.string.more) }
-            DropdownMenu(open, { open = false }) {
-                for ((label, block) in listOf(R.string.block_listed to true, R.string.allow_listed to false)) {
-                    DropdownMenuItem({ Text(stringResource(label)) }, {
-                        open = false
-                        ui.setBlocked(shown.map { it.name }, onWifi = block, onMobile = block)
-                    })
+        Row(
+            Modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f).padding(end = 16.dp).alpha(strength)) {
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(contents(rule), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!rule.isEmpty) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rule.apps.sorted().take(5).forEach { AppIcon(it, 28.dp) }
+                    if (rule.sites.isNotEmpty()) Icon(R.drawable.ic_globe, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            Switch(rule.on, onSwitch, Modifier.semantics { contentDescription = name })
         }
     }
-    if (shown.isEmpty()) {
-        Empty(R.string.no_apps)
-        return
-    }
-    LazyColumn(Modifier.weight(1f)) {
-        items(shown, key = { it.name }) { app -> AppRow(app, ui) }
-    }
 }
 
+/** For example "2 apps, 1 site". */
 @Composable
-private fun AppRow(app: AppItem, ui: MainActivity) {
-    val wifi = app.name in ui.wifi
-    val mobile = app.name in ui.mobile
-    Row(
-        Modifier
-            .fillMaxWidth()
-            // Tapping the row switches both at once.
-            .clickable { (!(wifi && mobile)).let { ui.setBlocked(listOf(app.name), it, it) } }
-            .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppIcon(app.name)
-        Text(
-            app.label,
-            Modifier.weight(1f).padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        BlockToggle(wifi, R.string.wifi, R.drawable.ic_wifi, R.drawable.ic_wifi_off) { ui.setBlocked(listOf(app.name), onWifi = it) }
-        BlockToggle(mobile, R.string.mobile, R.drawable.ic_mobile, R.drawable.ic_mobile_off) { ui.setBlocked(listOf(app.name), onMobile = it) }
-    }
+private fun contents(rule: Rule): String {
+    val apps = rule.apps.size
+    val sites = rule.sites.size
+    return listOfNotNull(
+        if (apps > 0) pluralStringResource(R.plurals.apps, apps, apps) else null,
+        if (sites > 0) pluralStringResource(R.plurals.sites, sites, sites) else null,
+    ).joinToString().ifEmpty { stringResource(R.string.empty_rule) }
 }
 
-@Composable
-private fun BlockToggle(blocked: Boolean, label: Int, @DrawableRes allowedIcon: Int, @DrawableRes blockedIcon: Int, onChange: (Boolean) -> Unit) {
-    val name = stringResource(label)
-    val state = stringResource(if (blocked) R.string.state_blocked else R.string.state_allowed)
-    FilledIconToggleButton(
-        checked = blocked,
-        onCheckedChange = onChange,
-        colors = IconButtonDefaults.filledIconToggleButtonColors(
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            checkedContainerColor = MaterialTheme.colorScheme.errorContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-        modifier = Modifier.semantics {
-            contentDescription = name
-            stateDescription = state
-        },
-    ) { Icon(if (blocked) blockedIcon else allowedIcon) }
-}
+// ---- Shared ----
 
 private val iconCache = android.util.LruCache<String, ImageBitmap>(200)
 
 @Composable
-private fun AppIcon(name: String) {
+fun AppIcon(name: String, size: Dp = 40.dp) {
     val pm = LocalContext.current.packageManager
     val icon by produceState(iconCache[name], name) {
         if (value == null) value = withContext(Dispatchers.IO) {
             runCatching { pm.getApplicationIcon(name).toBitmap(120, 120).asImageBitmap() }.getOrNull()
         }?.also { iconCache.put(name, it) }
     }
-    Box(Modifier.size(40.dp)) {
+    Box(Modifier.size(size)) {
         icon?.let { Image(it, contentDescription = null, Modifier.fillMaxSize()) }
     }
 }
 
-// ---- Sites ----
-
 @Composable
-private fun ColumnScope.SitesTab(ui: MainActivity) {
-    var input by rememberSaveable { mutableStateOf("") }
-    var invalid by rememberSaveable { mutableStateOf(false) }
-    val add = {
-        invalid = !ui.addSite(input)
-        if (!invalid) input = ""
-    }
-    ui.connection.privateDns?.let { provider ->
-        Surface(
-            color = MaterialTheme.colorScheme.errorContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-        ) { Text(stringResource(R.string.private_dns, provider), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium) }
-    }
-    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = input,
-            onValueChange = { input = it; invalid = false },
-            label = { Text(stringResource(R.string.site_label)) },
-            placeholder = { Text(stringResource(R.string.site_hint)) },
-            isError = invalid,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(12.dp))
-        Button(add, enabled = input.isNotBlank(), modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.add)) }
-    }
-    Text(
-        stringResource(if (invalid) R.string.site_invalid else R.string.site_help),
-        Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (invalid) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    if (ui.domains.isEmpty()) {
-        Empty(R.string.no_sites)
-        return
-    }
-    LazyColumn(Modifier.weight(1f)) {
-        items(ui.domains.sorted(), key = { it }) { domain ->
-            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(R.drawable.ic_globe, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(domain, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge)
-                val label = stringResource(R.string.remove_site, domain)
-                IconButton({ ui.removeSite(domain) }, Modifier.semantics { contentDescription = label }) { Icon(R.drawable.ic_close) }
-            }
-        }
-    }
-}
-
-// ---- Shared ----
-
-@Composable
-private fun ColumnScope.Empty(text: Int) = Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+fun ColumnScope.Empty(text: Int) = Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
     Text(stringResource(text), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 }
 
 @Composable
-private fun Icon(@DrawableRes id: Int, modifier: Modifier = Modifier, label: Int? = null, tint: Color = LocalContentColor.current) =
+fun Icon(@DrawableRes id: Int, modifier: Modifier = Modifier, label: Int? = null, tint: Color = LocalContentColor.current) =
     Icon(painterResource(id), label?.let { stringResource(it) }, modifier, tint)

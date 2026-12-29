@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.Resources
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -102,9 +103,9 @@ class BlockVpnService : VpnService() {
 
     private fun update() {
         if (!prefs.enabled) return
-        domains = prefs.domains
-        val names = Rules.blockedOn(connection.type, prefs.blocked(NetworkType.WIFI), prefs.blocked(NetworkType.MOBILE))
-        val apps = names.mapNotNull { name -> uidOf(name)?.let { name to it } }.toMap()
+        val blocked = Rules.combine(prefs.rules)
+        domains = blocked.sites
+        val apps = blocked.apps(connection.type).mapNotNull { name -> uidOf(name)?.let { name to it } }.toMap()
         // A fixed private DNS provider would be unreachable through our filter,
         // which would cut off all internet. The app shows a warning instead.
         val next = Plan(apps, filterSites = domains.isNotEmpty() && connection.privateDns == null)
@@ -222,14 +223,13 @@ class BlockVpnService : VpnService() {
 
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val apps = Rules.blockedOn(connection.type, prefs.blocked(NetworkType.WIFI), prefs.blocked(NetworkType.MOBILE)).size
-        val sites = if (connection.privateDns == null) prefs.domains.size else 0
+        val blocked = Rules.combine(prefs.rules)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
         else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(getString(connectionName(connection.type)))
-            .setContentText(summary(resources, apps, sites))
+            .setContentText(summary(resources, blocked, connection))
             .setContentIntent(open)
             .setOngoing(true)
             .build()
@@ -245,13 +245,24 @@ class BlockVpnService : VpnService() {
             null -> R.string.offline
         }
 
-        fun summary(res: android.content.res.Resources, apps: Int, sites: Int): String = res.getString(
-            R.string.summary,
-            res.getQuantityString(R.plurals.apps, apps, apps),
-            res.getQuantityString(R.plurals.sites, sites, sites),
-        )
+        /** For example "2 apps and 1 site blocked", as it applies on [connection]. */
+        fun summary(res: Resources, blocked: Blocked, connection: Connection): String {
+            val apps = blocked.apps(connection.type).size
+            val sites = if (connection.privateDns == null) blocked.sites.size else 0
+            return res.getString(
+                R.string.summary,
+                res.getQuantityString(R.plurals.apps, apps, apps),
+                res.getQuantityString(R.plurals.sites, sites, sites),
+            )
+        }
 
-        /** Applies the current [Prefs]. VPN permission must already be granted. */
+        /** Turns blocking on or off. For on, VPN permission must already be granted. */
+        fun switch(context: Context, on: Boolean) {
+            Prefs(context).enabled = on
+            sync(context)
+        }
+
+        /** Applies the current [Prefs]. */
         fun sync(context: Context) {
             val intent = Intent(context, BlockVpnService::class.java)
             if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)

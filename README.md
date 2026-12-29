@@ -6,13 +6,15 @@ and no account, has no ads, and sends nothing to any server of its own.
 *Dalt* is the reconstructed name of the Phoenician letter 𐤃, usually explained as "door".
 
 <p>
-  <img src="docs/images/apps.png" width="240" alt="App list with separate Wi-Fi and mobile data switches">
-  <img src="docs/images/sites.png" width="240" alt="List of blocked sites">
-  <img src="docs/images/apps-dark.png" width="240" alt="App list in dark mode">
+  <img src="docs/images/rules.png" width="240" alt="List of rules, each with its own switch">
+  <img src="docs/images/apps.png" width="240" alt="Apps of one rule, with separate Wi-Fi and mobile data buttons">
+  <img src="docs/images/setup-dark.png" width="240" alt="Permission pop-up in dark mode">
 </p>
 
 - **Apps:** block each app on Wi-Fi, on mobile data, or on both.
 - **Sites:** block a whole site and its subdomains, in every app.
+- **Rules:** group apps and sites into rules, and turn on one or several at a time.
+- **Quick Settings tile:** turn blocking on or off next to Wi-Fi and brightness. Hold the tile to switch single rules.
 
 [How it works behind the scenes](https://dalt-app.netlify.app)
 
@@ -26,12 +28,18 @@ You need a phone or tablet with Android 7.0 or newer.
 2. Open the downloaded file. The first time, Android asks you to allow installs from your
    browser or file manager. Allow it, then go back.
 3. Tap **Install**. Google Play Protect may warn you, because the app doesn't come from the Play Store.
-4. Open Dalt and choose what to block:
+4. Open Dalt. A pop-up explains the permissions:
+   - **VPN connection** (required): tap **Allow**, then accept Android's request. The "VPN" runs entirely
+     on your phone; it is how Android lets an app filter traffic without root.
+   - **Notifications** and the **Quick Settings** tile are optional.
+
+   The button at the top right brings this pop-up back whenever you want to change something.
+5. Tap **New rule** and choose what it blocks:
    - **Apps** tab: tap the Wi-Fi or mobile data icon next to an app. Red means blocked.
      Tapping the app's name switches both.
    - **Sites** tab: type a site such as `example.com`, or paste a link, and tap **Add**.
-5. Turn on the switch at the top and accept Android's VPN request. The "VPN" runs entirely on your
-   phone; it is how Android lets an app filter traffic without root.
+6. Go back and turn on the switch at the top. Each rule also has its own switch. If an app or site is in
+   several rules, it is blocked as long as one of them is on.
 
 To update, install the newer version over the old one. Your rules are kept.
 
@@ -40,7 +48,7 @@ To update, install the newer version over the old one. Your rules are kept.
 Each release has a `.sha256` file. With both files in the same folder on a computer:
 
 ```bash
-sha256sum -c dalt-1.0.0.apk.sha256
+sha256sum -c dalt-1.1.0.apk.sha256
 ```
 
 Official releases are signed with a certificate that has this SHA-256 fingerprint:
@@ -59,7 +67,7 @@ e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
 - While sites are blocked, lookups for other sites go to your network's DNS server unencrypted.
 - If Android's **Private DNS** is set to a fixed provider, sites aren't blocked and the Sites tab says so.
 - Blocked apps may still receive push notifications, which arrive through Google Play Services.
-- While app and site rules are both active, Dalt handles all traffic on the phone. This uses some extra
+- While apps and sites are blocked at the same time, Dalt handles all traffic on the phone. This uses some extra
   battery, and finding devices on your local network, such as for casting, may not work.
 
 ## Build it yourself
@@ -75,12 +83,12 @@ Android won't install it over an official release; uninstall that one first.
 
 ## Release a new version
 
-1. Change `appVersion` in `gradle.properties`, for example to `1.1.0`.
-2. Add a section `## 1.1.0` to `CHANGELOG.md`.
+1. Change `appVersion` in `gradle.properties`, for example to `1.2.0`.
+2. Add a section `## 1.2.0` to `CHANGELOG.md`.
 3. Push to `main`.
 
 The [release workflow](.github/workflows/release.yml) tests and signs the app, uploads it to storage,
-and creates the GitHub release `v1.1.0`. If the version already has a release, it only runs the tests.
+and creates the GitHub release `v1.2.0`. If the version already has a release, it only runs the tests.
 
 It needs four repository secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_PASSWORD`,
 `NEON_ACCESS_KEY_ID` and `NEON_SECRET_ACCESS_KEY`.

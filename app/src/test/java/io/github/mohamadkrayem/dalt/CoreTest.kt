@@ -23,10 +23,33 @@ class CoreTest {
         assertFalse(Rules.isDomainBlocked("com", list))
     }
 
-    @Test fun picksRulesForConnection() {
-        assertEquals(setOf("w"), Rules.blockedOn(NetworkType.WIFI, setOf("w"), setOf("m")))
-        assertEquals(setOf("m"), Rules.blockedOn(NetworkType.MOBILE, setOf("w"), setOf("m")))
-        assertEquals(setOf("w", "m"), Rules.blockedOn(null, setOf("w"), setOf("m")))
+    @Test fun combinesActiveRules() {
+        val rules = listOf(
+            Rule(1, wifi = setOf("a", "b"), mobile = setOf("a")),
+            Rule(2, wifi = setOf("b", "c"), sites = setOf("x.com")),
+            Rule(3, on = false, wifi = setOf("d"), mobile = setOf("d"), sites = setOf("y.com")),
+        )
+        val both = Rules.combine(rules)
+        assertEquals(Blocked(setOf("a", "b", "c"), setOf("a"), setOf("x.com")), both)
+        // "b" is in both active rules, so it stays blocked when one is switched off.
+        assertEquals(setOf("a", "b"), Rules.combine(rules.map { if (it.id == 2) it.copy(on = false) else it }).wifi)
+
+        assertEquals(both.wifi, both.apps(NetworkType.WIFI))
+        assertEquals(both.mobile, both.apps(NetworkType.MOBILE))
+        assertEquals(setOf("a", "b", "c"), both.apps(null))
+        assertEquals(emptySet<String>(), Rules.combine(emptyList()).apps(null))
+    }
+
+    @Test fun changesAppsOfRule() {
+        val rule = Rule(1, wifi = setOf("a")).withApps(listOf("a", "b"), onWifi = false, onMobile = true)
+        assertEquals(Rule(1, mobile = setOf("a", "b")), rule)
+        assertEquals(setOf("a", "b", "c"), rule.withApps(listOf("c"), onWifi = true).apps)
+    }
+
+    @Test fun savesRules() {
+        val rules = listOf(Rule(1, "Work \"1\" ليل", false, setOf("a"), setOf("b", "c"), setOf("x.com")), Rule(2))
+        assertEquals(rules, Rule.fromJson(Rule.toJson(rules)))
+        assertEquals(emptyList<Rule>(), Rule.fromJson(Rule.toJson(emptyList())))
     }
 
     private fun name(n: String) = ByteArrayOutputStream().apply {

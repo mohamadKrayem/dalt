@@ -38,10 +38,13 @@ object Rules {
         }
     }
 
-    /** While offline, both lists apply, so nothing slips out as a network appears. */
-    fun blockedOn(type: NetworkType?, wifi: Set<String>, mobile: Set<String>): Set<String> = when (type) {
-        NetworkType.WIFI -> wifi
-        NetworkType.MOBILE -> mobile
-        null -> wifi + mobile
+    /** An app or site is blocked as soon as one active rule blocks it. */
+    fun combine(rules: List<Rule>): Blocked {
+        val active = rules.filter { it.on }
+        return Blocked(
+            wifi = active.flatMap { it.wifi }.toSet(),
+            mobile = active.flatMap { it.mobile }.toSet(),
+            sites = active.flatMap { it.sites }.toSet(),
+        )
     }
 }

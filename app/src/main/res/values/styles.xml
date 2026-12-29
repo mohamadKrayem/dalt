@@ -1,1 +1,7 @@
-<resources><style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" /></resources>
+<resources>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="PanelTheme" parent="AppTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

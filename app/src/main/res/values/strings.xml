@@ -3,7 +3,7 @@
     <string name="channel">Blocking status</string>
     <string name="protection_on">Blocking is on</string>
     <string name="protection_off">Blocking is off</string>
-    <string name="off_hint">Your rules are saved but not applied</string>
+    <string name="off_hint">No rule is applied right now</string>
     <string name="on_wifi">Connected to Wi\u2011Fi</string>
     <string name="on_mobile">Connected to mobile data</string>
     <string name="offline">No connection</string>
@@ -16,8 +16,28 @@
         <item quantity="one">%d site</item>
         <item quantity="other">%d sites</item>
     </plurals>
-    <string name="tab_apps">Apps</string>
-    <string name="tab_sites">Sites</string>
+    <plurals name="active_rules">
+        <item quantity="one">%d active rule</item>
+        <item quantity="other">%d active rules</item>
+    </plurals>
+    <string name="no_active_rules">No active rules</string>
+    <string name="tile_off">Off</string>
+    <string name="open_app">Open Dalt</string>
+
+    <string name="new_rule">New rule</string>
+    <string name="default_name">Rule %d</string>
+    <string name="unnamed">Unnamed rule</string>
+    <string name="empty_rule">Nothing blocked yet</string>
+    <string name="no_rules">A rule is a set of apps and sites to block. Create one for work, one for the night, or one for everything.</string>
+    <string name="rule_name">Rule name</string>
+    <string name="back">Back</string>
+    <string name="delete_rule">Delete rule</string>
+    <string name="delete_question">Delete \u201c%s\u201d?</string>
+    <string name="delete_text">Its apps and sites stay blocked only if another active rule blocks them.</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="tab_apps">Apps (%d)</string>
+    <string name="tab_sites">Sites (%d)</string>
     <string name="search">Search apps</string>
     <string name="clear">Clear</string>
     <string name="filter_blocked">Blocked</string>
@@ -38,5 +58,23 @@
     <string name="remove_site">Remove %s</string>
     <string name="no_sites">No sites blocked yet</string>
     <string name="private_dns">Sites aren\u2019t being blocked, because Private DNS is set to %s. Set it to Automatic or Off in Android\u2019s network settings.</string>
-    <string name="vpn_denied">VPN permission is needed to block apps and sites</string>
+
+    <string name="permissions">Permissions</string>
+    <string name="setup_title">Dalt needs your OK</string>
+    <string name="setup_title_ready">Dalt is ready</string>
+    <string name="setup_text">You can change these at any time.</string>
+    <string name="allow">Allow</string>
+    <string name="allowed">Allowed</string>
+    <string name="change">Change</string>
+    <string name="done">Done</string>
+    <string name="not_now">Not now</string>
+    <string name="vpn_title">VPN connection</string>
+    <string name="vpn_text">Required. This is how Dalt blocks. It stays on your phone and uses no VPN server.</string>
+    <string name="vpn_refused">Without this, Dalt can\u2019t block anything. Tap Allow, then OK in Android\u2019s question.</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_text">Optional. Shows what is being blocked.</string>
+    <string name="tile_title">Quick Settings</string>
+    <string name="tile_text">Optional. Turn blocking on and off next to Wi\u2011Fi and brightness.</string>
+    <string name="tile_added">Added</string>
+    <string name="tile_help">Swipe down twice from the top of the screen, tap the edit button, and drag Dalt up to your other tiles.</string>
 </resources>

@@ -1,0 +1,207 @@
+package io.github.mohamadkrayem.dalt
+
+import android.Manifest
+import android.app.AppOpsManager
+import android.app.NotificationManager
+import android.app.StatusBarManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Process
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** State and actions shared by the app itself and the panel behind the Quick Settings tile. */
+abstract class DaltActivity : ComponentActivity() {
+    protected lateinit var prefs: Prefs
+    private lateinit var monitor: NetworkMonitor
+
+    var enabled by mutableStateOf(false)
+        private set
+    var rules by mutableStateOf(emptyList<Rule>())
+        private set
+    var connection by mutableStateOf(Connection())
+        private set
+
+    /** Whether [SetupSheet] is showing. */
+    var setupOpen by mutableStateOf(false)
+        private set
+    var vpnAllowed by mutableStateOf(false)
+        private set
+    var vpnRefused by mutableStateOf(false)
+        private set
+    var notificationsAllowed by mutableStateOf(false)
+        private set
+    var tileAdded by mutableStateOf(false)
+        private set
+    var tileHelp by mutableStateOf(false)
+        private set
+
+    /** The user turned blocking on, but VPN permission has to come first. */
+    private var turnOnWhenAllowed = false
+
+    // Must stay referenced: Android holds this listener only weakly. It also
+    // catches the service turning itself off when another VPN takes over.
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> readPrefs() }
+
+    private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        vpnRefused = it.resultCode != RESULT_OK
+        if (!vpnRefused) vpnGranted()
+    }
+    private val notificationConsent = registerForActivityResult(ActivityResultContracts.RequestPermission()) { readPermissions() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        monitor = NetworkMonitor(this, Handler(mainLooper)) { connection = it }
+        setupOpen = savedInstanceState?.getBoolean("setupOpen") ?: false
+        turnOnWhenAllowed = savedInstanceState?.getBoolean("turnOn") ?: false
+        readPrefs()
+        readPermissions()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("setupOpen", setupOpen)
+        outState.putBoolean("turnOn", turnOnWhenAllowed)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // prepare() is only asked while enabled: it would push out another active VPN.
+        if (prefs.enabled && VpnService.prepare(this) != null) prefs.enabled = false
+        prefs.addListener(prefsListener)
+        readPrefs()
+        monitor.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        readPermissions() // They may have changed in Android's settings.
+    }
+
+    override fun onStop() {
+        monitor.stop()
+        prefs.removeListener(prefsListener)
+        super.onStop()
+    }
+
+    private fun readPrefs() {
+        enabled = prefs.enabled
+        rules = prefs.rules
+        tileAdded = prefs.tileAdded
+    }
+
+    protected fun saveRules(changed: List<Rule>) {
+        prefs.rules = changed
+        readPrefs()
+        if (prefs.enabled) BlockVpnService.sync(this)
+    }
+
+    fun switchRule(rule: Rule, on: Boolean) = saveRules(rules.map { if (it.id == rule.id) it.copy(on = on) else it })
+
+    fun switchBlocking(on: Boolean) {
+        when {
+            !on -> if (prefs.enabled) BlockVpnService.switch(this, false)
+            // Null means that permission was granted earlier.
+            VpnService.prepare(this) == null -> BlockVpnService.switch(this, true)
+            else -> askThenTurnOn()
+        }
+    }
+
+    protected fun askThenTurnOn() {
+        turnOnWhenAllowed = true
+        setupOpen = true
+    }
+
+    // ---- Permissions ----
+
+    private fun readPermissions() {
+        // Unlike prepare(), this only looks and doesn't push out another active VPN.
+        @Suppress("DEPRECATION")
+        val vpn = getSystemService(AppOpsManager::class.java).checkOpNoThrow("android:activate_vpn", Process.myUid(), packageName)
+        vpnAllowed = vpn == AppOpsManager.MODE_ALLOWED
+        if (vpnAllowed) vpnRefused = false
+        notificationsAllowed = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+    }
+
+    fun openSetup() {
+        setupOpen = true
+    }
+
+    fun closeSetup() {
+        setupOpen = false
+        vpnRefused = false
+        tileHelp = false
+        turnOnWhenAllowed = false
+        prefs.welcomed = true
+    }
+
+    fun allowVpn() {
+        val request = VpnService.prepare(this)
+        if (request == null) vpnGranted() else vpnConsent.launch(request)
+    }
+
+    private fun vpnGranted() {
+        readPermissions()
+        if (!turnOnWhenAllowed) return
+        turnOnWhenAllowed = false
+        BlockVpnService.switch(this, true)
+        if (notificationsAllowed) closeSetup()
+    }
+
+    fun changeVpn() = openSettings(Intent(Settings.ACTION_VPN_SETTINGS))
+
+    fun allowNotifications() {
+        // Android stops showing its question after two refusals. Then only its settings help.
+        val canAsk = Build.VERSION.SDK_INT >= 33 &&
+            (!prefs.askedNotifications || shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+        if (canAsk) {
+            prefs.askedNotifications = true
+            notificationConsent.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else changeNotifications()
+    }
+
+    fun changeNotifications() = openSettings(
+        if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    )
+
+    fun addTile() {
+        if (Build.VERSION.SDK_INT < 33) {
+            tileHelp = true
+            return
+        }
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, DaltTile::class.java),
+            getString(R.string.app_name),
+            Icon.createWithResource(this, R.drawable.ic_shield),
+            mainExecutor,
+        ) { result ->
+            val added = result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                result == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED
+            if (added) prefs.tileAdded = true
+            tileHelp = !added
+            readPrefs()
+        }
+    }
+
+    private fun openSettings(intent: Intent) = try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        startActivity(Intent(Settings.ACTION_SETTINGS))
+    }
+}

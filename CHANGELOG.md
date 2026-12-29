@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.1.0
+
+- **Rules:** group apps and sites into as many rules as you like, and turn on one or several
+  at a time. Your list from 1.0.0 becomes "Rule 1".
+- **Quick Settings tile:** tap it to turn blocking on or off, hold it to switch single rules.
+- **Permission pop-up:** explains each permission, asks for it, and leads to where you can change it.
+
 ## 1.0.0
 
 First public release.
