@@ -1,0 +1,42 @@
+<resources>
+    <string name="app_name">Dalt</string>
+    <string name="channel">Blocking status</string>
+    <string name="protection_on">Blocking is on</string>
+    <string name="protection_off">Blocking is off</string>
+    <string name="off_hint">Your rules are saved but not applied</string>
+    <string name="on_wifi">Connected to Wi\u2011Fi</string>
+    <string name="on_mobile">Connected to mobile data</string>
+    <string name="offline">No connection</string>
+    <string name="summary">%1$s and %2$s blocked</string>
+    <plurals name="apps">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+    <plurals name="sites">
+        <item quantity="one">%d site</item>
+        <item quantity="other">%d sites</item>
+    </plurals>
+    <string name="tab_apps">Apps</string>
+    <string name="tab_sites">Sites</string>
+    <string name="search">Search apps</string>
+    <string name="clear">Clear</string>
+    <string name="filter_blocked">Blocked</string>
+    <string name="filter_system">System apps</string>
+    <string name="more">More options</string>
+    <string name="block_listed">Block all listed apps</string>
+    <string name="allow_listed">Allow all listed apps</string>
+    <string name="no_apps">No apps found</string>
+    <string name="wifi">Wi\u2011Fi</string>
+    <string name="mobile">Mobile data</string>
+    <string name="state_blocked">Blocked</string>
+    <string name="state_allowed">Allowed</string>
+    <string name="site_hint">example.com or a link</string>
+    <string name="site_label">Block a site</string>
+    <string name="site_invalid">Enter a site such as example.com</string>
+    <string name="site_help">Blocks the whole site and its subdomains, in every app. A single page can\u2019t be blocked, because its address is encrypted.</string>
+    <string name="add">Add</string>
+    <string name="remove_site">Remove %s</string>
+    <string name="no_sites">No sites blocked yet</string>
+    <string name="private_dns">Sites aren\u2019t being blocked, because Private DNS is set to %s. Set it to Automatic or Off in Android\u2019s network settings.</string>
+    <string name="vpn_denied">VPN permission is needed to block apps and sites</string>
+</resources>

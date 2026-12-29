@@ -1,1 +1,90 @@
-# dalt
+# Dalt 𐤃𐤋𐤕
+
+Dalt blocks internet access on Android for the apps and sites you choose. It needs no root
+and no account, has no ads, and sends nothing to any server of its own.
+
+*Dalt* is the reconstructed name of the Phoenician letter 𐤃, usually explained as "door".
+
+<p>
+  <img src="docs/images/apps.png" width="240" alt="App list with separate Wi-Fi and mobile data switches">
+  <img src="docs/images/sites.png" width="240" alt="List of blocked sites">
+  <img src="docs/images/apps-dark.png" width="240" alt="App list in dark mode">
+</p>
+
+- **Apps:** block each app on Wi-Fi, on mobile data, or on both.
+- **Sites:** block a whole site and its subdomains, in every app.
+
+[How it works behind the scenes](https://dalt-app.netlify.app)
+
+## Install
+
+You need a phone or tablet with Android 7.0 or newer.
+
+1. On your phone, open the [latest release](https://github.com/mohamadKrayem/dalt/releases/latest)
+   and download the file that ends in `.apk`.
+   ([Direct download](https://br-frosty-dust-bhnmai9v.storage.c-10.eu-central-1.aws.neon.tech/dalt/latest/dalt.apk))
+2. Open the downloaded file. The first time, Android asks you to allow installs from your
+   browser or file manager. Allow it, then go back.
+3. Tap **Install**. Google Play Protect may warn you, because the app doesn't come from the Play Store.
+4. Open Dalt and choose what to block:
+   - **Apps** tab: tap the Wi-Fi or mobile data icon next to an app. Red means blocked.
+     Tapping the app's name switches both.
+   - **Sites** tab: type a site such as `example.com`, or paste a link, and tap **Add**.
+5. Turn on the switch at the top and accept Android's VPN request. The "VPN" runs entirely on your
+   phone; it is how Android lets an app filter traffic without root.
+
+To update, install the newer version over the old one. Your rules are kept.
+
+### Check your download (optional)
+
+Each release has a `.sha256` file. With both files in the same folder on a computer:
+
+```bash
+sha256sum -c dalt-1.0.0.apk.sha256
+```
+
+Official releases are signed with a certificate that has this SHA-256 fingerprint:
+
+```text
+e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
+```
+
+## Good to know
+
+- Android allows one active VPN at a time, so Dalt can't run together with another VPN.
+- Leave **Block connections without VPN** off in Android's VPN settings. Otherwise apps that you did
+  *not* block can lose their connection.
+- Sites are blocked as a whole. A single page can't be blocked, because HTTPS hides its address.
+- Apps that use their own encrypted DNS can get around site blocking. App blocking isn't affected.
+- While sites are blocked, lookups for other sites go to your network's DNS server unencrypted.
+- If Android's **Private DNS** is set to a fixed provider, sites aren't blocked and the Sites tab says so.
+- Blocked apps may still receive push notifications, which arrive through Google Play Services.
+- While app and site rules are both active, Dalt handles all traffic on the phone. This uses some extra
+  battery, and finding devices on your local network, such as for casting, may not work.
+
+## Build it yourself
+
+You need JDK 17 or newer and the Android SDK.
+
+```bash
+./gradlew assembleRelease
+```
+
+The result is `app/build/outputs/apk/release/app-release.apk`, signed with your own debug key.
+Android won't install it over an official release; uninstall that one first.
+
+## Release a new version
+
+1. Change `appVersion` in `gradle.properties`, for example to `1.1.0`.
+2. Add a section `## 1.1.0` to `CHANGELOG.md`.
+3. Push to `main`.
+
+The [release workflow](.github/workflows/release.yml) tests and signs the app, uploads it to storage,
+and creates the GitHub release `v1.1.0`. If the version already has a release, it only runs the tests.
+
+It needs four repository secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_PASSWORD`,
+`NEON_ACCESS_KEY_ID` and `NEON_SECRET_ACCESS_KEY`.
+
+## License
+
+[MIT](LICENSE)
