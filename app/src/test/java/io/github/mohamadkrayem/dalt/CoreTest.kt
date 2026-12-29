@@ -94,6 +94,90 @@ class CoreTest {
         for (cut in 0..m.size) Dns.clampTtl(m.copyOf(cut), cut, 30) // must never crash
     }
 
+    @Test fun readsAddressesFromAnswers() {
+        val q = query("a.com")
+        val alias = byteArrayOf(0xC0.toByte(), 12, 0, 5, 0, 1, 0, 0, 0, 9, 0, 2, 0xC0.toByte(), 12)
+        val address = byteArrayOf(0xC0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 1, 2, 3, 4)
+        val m = q + alias + address
+        m[2] = 0x81.toByte(); m[7] = 2
+        assertEquals("a.com" to listOf(0x01020304), Dns.answer(m, m.size))
+        assertNull(Dns.answer(q, q.size)) // a query is not an answer
+        for (cut in 0..m.size) Dns.answer(m.copyOf(cut), cut) // must never crash
+    }
+
+    @Test fun remembersNamesOfServers() {
+        val names = SiteNames(limit = 4)
+        names.learn(1, "a.com", listOf(10))
+        assertEquals("a.com", names.find(1, 10)!!.name)
+        assertEquals("a.com", names.find(2, 10)!!.name) // Better than nothing for another app.
+        names.learn(2, "b.com", listOf(10))
+        assertEquals("a.com" to false, names.find(1, 10)!!.let { it.name to it.uncertain })
+        assertEquals("b.com" to true, names.find(3, 10)!!.let { it.name to it.uncertain })
+        names.learn(1, "c.com", listOf(11, 12, 13))
+        assertNull(names.find(2, 10)) // The oldest make room.
+        assertNull(names.find(1, 99))
+    }
+
+    @Test fun readsSiteFromConnection() {
+        // Made by Java, not by the same rules as the code under test.
+        val engine = javax.net.ssl.SSLContext.getDefault().createSSLEngine("www.example.com", 443)
+        engine.useClientMode = true
+        val out = java.nio.ByteBuffer.allocate(40_000)
+        engine.wrap(java.nio.ByteBuffer.allocate(0), out)
+        val hello = out.array().copyOf(out.position())
+        assertEquals("www.example.com", Hello.site(hello))
+        for (cut in 0 until hello.size) { // must never crash, nor return half a name
+            val name = Hello.site(hello.copyOf(cut))
+            assertTrue(name == null || name == "www.example.com")
+            assertTrue(Hello.goesOn(hello.copyOf(cut)))
+        }
+        val web = "GET / HTTP/1.1".toByteArray()
+        assertNull(Hello.site(web))
+        assertFalse(Hello.goesOn(web))
+
+        val live = LiveEntry(LogEntry("app", 0, "guess.com", true, "TCP", "1.2.3.4", 443, emptyList()))
+        live.sent(hello, 0, 100)
+        assertEquals("guess.com" to true, live.site to live.siteUncertain)
+        live.sent(hello, 100, hello.size - 100)
+        assertEquals("www.example.com" to false, live.site to live.siteUncertain)
+        assertEquals(hello.size.toLong(), live.update()!!.sent)
+    }
+
+    @Test fun countsAttemptsOnce() {
+        val sliding = Attempts(10, sliding = true)
+        assertEquals(listOf(true, false, false, true), listOf(0L, 9, 18, 29).map { sliding.isNew("x", it) })
+        val fixed = Attempts(10, sliding = false)
+        assertEquals(listOf(true, false, true), listOf(0L, 9, 18).map { fixed.isNew("x", it) })
+        assertTrue(fixed.isNew("y", 18))
+    }
+
+    @Test fun namesTheRulesThatBlock() {
+        val rules = listOf(
+            Rule(1, "Work", wifi = setOf("a"), sites = setOf("x.com")), Rule(2, "Night", mobile = setOf("a")),
+            Rule(3, "Off", on = false, wifi = setOf("a"), sites = setOf("x.com")),
+        )
+        assertEquals(listOf(1), Rules.blockingApp(rules, "a", NetworkType.WIFI).map { it.id })
+        assertEquals(listOf(1, 2), Rules.blockingApp(rules, "a", null).map { it.id })
+        assertEquals(listOf(1), Rules.blockingSite(rules, "www.x.com").map { it.id })
+    }
+
+    @Test fun findsBusiestHours() {
+        assertNull(busiestHours(LongArray(24)))
+        assertNull(busiestHours(LongArray(24) { 1 }))
+        assertEquals(20, busiestHours(LongArray(24).also { it[20] = 5; it[21] = 4; it[3] = 1 }))
+        assertEquals(16, busiestHours(LongArray(24).also { it[16] = 5 }))
+        assertEquals(23, busiestHours(LongArray(24).also { it[23] = 5; it[0] = 5 }))
+    }
+
+    @Test fun exportsSafely() {
+        fun line(site: String?, rules: List<String> = emptyList()) =
+            Csv.line(LogEntry("app", 0, site, false, "TCP", "1.2.3.4", 443, rules, 5, 6, 7, rules.isNotEmpty()), "T")
+        assertEquals("T,app,a.com,no,TCP,1.2.3.4,443,allowed,,5,6,7\r\n", line("a.com"))
+        assertEquals("T,app,,no,TCP,1.2.3.4,443,blocked,\"A, \"\"B\"\"; C\",5,6,7\r\n", line(null, listOf("A, \"B\"", "C")))
+        assertTrue(line("=1+1").contains(",'=1+1,"))
+        assertEquals(Csv.HEADER.count { it == ',' }, line("a.com").count { it == ',' })
+    }
+
     private fun tcpChecksumOk(p: ByteArray) = Packets.finish(Packets.sum(p, 20, p.size - 20, Packets.sum(p, 12, 8) + 6 + p.size - 20)) == 0
 
     @Test fun checksumsStayValid() {

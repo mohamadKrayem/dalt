@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Resources
+import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import android.util.Log
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -28,12 +30,19 @@ import java.util.concurrent.atomic.AtomicInteger
  * - Only sites blocked: just DNS lookups enter the tunnel and are filtered.
  * - Both: Android can't route per app and per destination at once, so all
  *   traffic enters the tunnel and [Relay] sorts it out.
+ * - Logged apps enter the tunnel too, and [Relay] passes on and counts their traffic.
  *
  * Tunnel changes run one at a time on [worker].
  */
 class BlockVpnService : VpnService() {
     /** What the running tunnel does. Uids are included as a reinstall changes them. */
-    private data class Plan(val apps: Map<String, Int>, val filterSites: Boolean)
+    private data class Plan(
+        val apps: Map<String, Int>,
+        val filterSites: Boolean,
+        val logged: Map<String, Int>,
+        /** Lookups pass through Dalt, which is how it learns the names of sites. */
+        val seesLookups: Boolean,
+    )
 
     private lateinit var prefs: Prefs
     private lateinit var worker: Handler
@@ -46,6 +55,11 @@ class BlockVpnService : VpnService() {
     private var lastStart = 0
     @Volatile private var connection = Connection()
     @Volatile private var domains = emptySet<String>()
+    /** The rules that are on, or none while the main switch is off. */
+    @Volatile private var rules = emptyList<Rule>()
+    private val siteNames = SiteNames()
+    @Volatile private var blockedToday = 0
+    @Volatile private var countPending = false
 
     private val packageAdded = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -74,15 +88,17 @@ class BlockVpnService : VpnService() {
         // Android's "Always-on VPN" (possible up to Android 8.0) starts the service itself, with this action.
         if (intent?.action == SERVICE_INTERFACE) prefs.enabled = true
 
-        if (!prefs.enabled) {
+        if (!prefs.active) {
             shutDown()
             return START_NOT_STICKY
         }
+        ResumeJob.schedule(this)
         worker.post(::update)
         return START_STICKY
     }
 
     private fun shutDown() {
+        if (!prefs.active) ResumeJob.cancel(this)
         worker.post(::closeTunnel)
         stopForeground(STOP_FOREGROUND_REMOVE)
         // Does nothing if blocking was turned on again in the meantime.
@@ -92,6 +108,7 @@ class BlockVpnService : VpnService() {
     /** Another VPN took over, or the user disconnected us in system settings. */
     override fun onRevoke() {
         prefs.enabled = false
+        prefs.logging = false
         shutDown()
     }
 
@@ -107,19 +124,26 @@ class BlockVpnService : VpnService() {
     // ---- On the worker thread ----
 
     private fun update() {
-        if (!prefs.enabled) return
-        val blocked = Rules.combine(prefs.rules)
+        if (!prefs.active) return
+        rules = if (prefs.enabled) prefs.rules.filter { it.on } else emptyList()
+        val blocked = Rules.combine(rules)
         domains = blocked.sites
-        val apps = blocked.apps(connection.type).mapNotNull { name -> uidOf(name)?.let { name to it } }.toMap()
+        fun uids(names: Set<String>) = names.mapNotNull { name -> uidOf(name)?.let { name to it } }.toMap()
         // A fixed private DNS provider would be unreachable through our filter,
         // which would cut off all internet. The app shows a warning instead.
-        val next = Plan(apps, filterSites = domains.isNotEmpty() && connection.privateDns == null)
+        val next = Plan(
+            apps = uids(blocked.apps(connection.type)),
+            filterSites = domains.isNotEmpty() && connection.privateDns == null,
+            logged = uids(prefs.loggedNow),
+            seesLookups = connection.privateDns == null,
+        )
         if (next != plan) {
-            if (next.apps.isEmpty() && !next.filterSites) {
+            if (next.apps.isEmpty() && next.logged.isEmpty() && !next.filterSites) {
                 closeTunnel()
                 plan = next
             } else if (!openTunnel(next)) {
                 prefs.enabled = false
+                prefs.logging = false
                 Handler(mainLooper).post(::shutDown)
                 return
             }
@@ -143,10 +167,12 @@ class BlockVpnService : VpnService() {
             .setSession(getString(R.string.app_name))
             .setMtu(Relay.MTU)
             .addAddress(local, 32)
-            .addDnsServer(Relay.DNS)
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false) // i.e. same as the real network
+        // Logged apps must be able to look up names. A fixed private DNS provider can't be
+        // reached through the relay; without a server of ours, Android asks it directly.
+        if (next.logged.isEmpty() || next.seesLookups) builder.addDnsServer(Relay.DNS)
         if (next.filterSites) {
-            if (next.apps.isEmpty()) {
+            if (next.apps.isEmpty() && next.logged.isEmpty()) {
                 builder.addRoute(Relay.DNS, 32)
                 // Everything that isn't DNS keeps using the real network.
                 builder.allowFamily(OsConstants.AF_INET)
@@ -155,6 +181,10 @@ class BlockVpnService : VpnService() {
                 // IPv6 has no route here, so apps fall back to IPv4, which we relay.
                 builder.addRoute("0.0.0.0", 0)
             }
+        } else if (next.logged.isNotEmpty()) {
+            builder.addRoute("0.0.0.0", 0)
+            // Including Dalt: the relay answers these apps through the tunnel.
+            (next.apps.keys + next.logged.keys + packageName).forEach { builder.addAllowedApplication(it) }
         } else {
             builder.addAddress("fd00:1:fd00:1::1", 128)
                 .addRoute("0.0.0.0", 0)
@@ -170,7 +200,7 @@ class BlockVpnService : VpnService() {
             closeTunnel()
             tunnel = opened
             plan = next
-            if (next.filterSites) relay = startRelay(opened, local, next)
+            if (next.filterSites || next.logged.isNotEmpty()) relay = startRelay(opened, local, next)
             true
         } catch (e: Exception) {
             Log.e("Dalt", "Could not open the tunnel", e)
@@ -180,21 +210,72 @@ class BlockVpnService : VpnService() {
     }
 
     private fun startRelay(tunnel: ParcelFileDescriptor, local: InetAddress, plan: Plan): Relay {
-        val blockedUids = plan.apps.values.toSet()
+        if (plan.logged.isNotEmpty()) countBlockedSoon()
         return Relay(
             vpn = this,
             tunnel = tunnel,
             local = local,
-            relayAll = blockedUids.isNotEmpty(),
+            relayAll = plan.apps.isNotEmpty() || plan.logged.isNotEmpty(),
             dnsServers = { connection.dnsServers },
-            domains = { domains },
-            isAllowed = { protocol: Int, port: Int, remote ->
-                val uid = owner.uidOf(protocol, local, port, remote)
-                // Unknown owner: drop this packet. The app resends, and we look again.
-                uid >= 0 && uid !in blockedUids
-            },
+            traffic = TrafficRules(local, plan),
             onFailure = { worker.postDelayed(::reopen, 1000) },
         )
+    }
+
+    /** Sorts the traffic of one tunnel, and logs that of the chosen apps. */
+    private inner class TrafficRules(private val local: InetAddress, plan: Plan) : Relay.Traffic {
+        private val blockedUids = plan.apps.values.toSet()
+        // Apps that share an identity can't be told apart, so one stands for all.
+        private val logged = plan.logged.entries.associate { (name, uid) -> uid to name }
+        private val store = if (logged.isEmpty()) null else LogStore.get(this@BlockVpnService)
+        private val connections = Attempts(40_000, sliding = true)
+        private val lookups = Attempts(2_000, sliding = false)
+        private val allowed = Relay.Traffic.Verdict(true)
+        private val refused = Relay.Traffic.Verdict(false)
+
+        override fun connect(protocol: Int, localPort: Int, remote: InetSocketAddress): Relay.Traffic.Verdict {
+            val uid = owner.uidOf(protocol, local, localPort, remote)
+            // Unknown owner: drop this packet. The app resends, and we look again.
+            if (uid < 0) return refused
+            val blocked = uid in blockedUids
+            val app = logged[uid] ?: return if (blocked) refused else allowed
+            if (blocked && !connections.isNew(listOf(protocol, localPort, remote), now())) return refused
+            val site = siteNames.find(uid, Packets.i32(remote.address.address, 0))
+            val entry = store!!.add(LogEntry(
+                app, now(), site?.name, site?.uncertain ?: false, if (protocol == Packets.TCP) "TCP" else "UDP",
+                remote.address.hostAddress, remote.port, if (blocked) blockers(app) else emptyList(), blocked = blocked,
+            ))
+            if (!blocked) return Relay.Traffic.Verdict(true, entry)
+            entry.close()
+            countBlockedSoon()
+            return refused
+        }
+
+        override fun refuses(localPort: Int, site: String): Boolean {
+            val siteBlocked = Rules.isDomainBlocked(site, domains)
+            if (store == null) return siteBlocked
+            val uid = owner.uidOf(Packets.UDP, local, localPort, Relay.DNS_ADDRESS)
+            val appBlocked = uid in blockedUids
+            if (!siteBlocked && !appBlocked) return false
+            val app = logged[uid] ?: return true
+            if (!lookups.isNew(uid to site, now())) return true
+            countBlockedSoon()
+            store.add(LogEntry(
+                app, now(), site, false, "DNS", null, 53,
+                ((if (appBlocked) blockers(app) else emptyList()) + Rules.blockingSite(rules, site).map(::nameOf)).distinct(), blocked = true,
+            )).close()
+            return true
+        }
+
+        override fun answered(localPort: Int, message: ByteArray, length: Int) {
+            if (store == null) return
+            val (site, addresses) = Dns.answer(message, length) ?: return
+            if (addresses.isNotEmpty()) siteNames.learn(owner.uidOf(Packets.UDP, local, localPort, Relay.DNS_ADDRESS), site, addresses)
+        }
+
+        private fun blockers(app: String) = Rules.blockingApp(rules, app, connection.type).map(::nameOf)
+        private fun nameOf(rule: Rule) = rule.name.ifBlank { getString(R.string.unnamed) }
+        private fun now() = System.currentTimeMillis()
     }
 
     private fun closeTunnel() {
@@ -228,16 +309,40 @@ class BlockVpnService : VpnService() {
 
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val blocked = Rules.combine(prefs.rules)
+        val logged = prefs.loggedNow.size
+        val text = listOfNotNull(
+            if (prefs.enabled) summary(resources, Rules.combine(prefs.rules), connection) else null,
+            if (logged > 0) resources.getQuantityString(R.plurals.apps_logged, logged, logged) else null,
+        ).joinToString(" · ")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
         else @Suppress("DEPRECATION") Notification.Builder(this)
         return builder
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle(getString(connectionName(connection.type)))
-            .setContentText(summary(resources, blocked, connection))
+            .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
+            .apply { if (logged > 0 && blockedToday > 0) addAction(blockedAction()) }
             .build()
+    }
+
+    /** "57 blocked today" leads to the list. */
+    private fun blockedAction(): Notification.Action {
+        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_BLOCKED, true)
+        val open = PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE)
+        val text = resources.getQuantityString(R.plurals.blocked_today, blockedToday, blockedToday)
+        return Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_shield), text, open).build()
+    }
+
+    /** Brings that number up to date a little later, however many requests are blocked until then. */
+    private fun countBlockedSoon() {
+        if (countPending) return
+        countPending = true
+        worker.postDelayed({
+            countPending = false
+            blockedToday = LogStore.get(this).blockedCount(startOfToday())
+            if (prefs.active) getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION, notification())
+        }, 5_000)
     }
 
     companion object {
@@ -273,6 +378,17 @@ class BlockVpnService : VpnService() {
             sync(context)
         }
 
+        /** The same for logging. */
+        fun switchLogging(context: Context, on: Boolean) {
+            Prefs(context).logging = on
+            sync(context)
+        }
+
+        /** Applies the current [Prefs] unless there is nothing to apply them to. */
+        fun syncIfRunning(context: Context) {
+            if (running || Prefs(context).active) sync(context)
+        }
+
         /**
          * Makes the main switch true to its word: resumes blocking if Android ended the service
          * (reboot, app update, force stop), and turns the switch off if permission is gone.
@@ -280,10 +396,11 @@ class BlockVpnService : VpnService() {
         fun resume(context: Context) {
             val prefs = Prefs(context)
             when {
-                !prefs.enabled -> return
+                !prefs.active -> return
                 // prepare() is only asked while enabled: it would push out another active VPN.
                 prepare(context) != null -> {
                     prefs.enabled = false
+                    prefs.logging = false
                     if (running) sync(context) // Lets the service end itself.
                 }
                 !running -> sync(context)

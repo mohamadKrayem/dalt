@@ -8,11 +8,31 @@ import io.github.mohamadkrayem.dalt.Packets.u8
 /** The few DNS message operations the filter needs. */
 object Dns {
     private const val HEADER = 12
+    private const val TYPE_A = 1
     private const val TYPE_OPT = 41
 
     /** The lower-case name asked for, or null when this isn't an ordinary query. */
-    fun queryName(m: ByteArray, length: Int): String? {
-        if (length < HEADER || u8(m, 2) and 0x80 != 0 || u16(m, 4) != 1) return null
+    fun queryName(m: ByteArray, length: Int): String? =
+        if (length < HEADER || u8(m, 2) and 0x80 != 0) null else question(m, length)
+
+    /** The name that was asked for, and the IPv4 addresses found for it. */
+    fun answer(m: ByteArray, length: Int): Pair<String, List<Int>>? {
+        if (length < HEADER || u8(m, 2) and 0x80 == 0) return null
+        val name = question(m, length) ?: return null
+        val addresses = ArrayList<Int>()
+        var i = skipName(m, HEADER, length) + 4
+        repeat(u16(m, 6)) {
+            i = skipName(m, i, length)
+            if (i + 10 > length) return@repeat
+            val size = u16(m, i + 8)
+            if (u16(m, i) == TYPE_A && size == 4 && i + 14 <= length) addresses += i32(m, i + 10)
+            i += 10 + size
+        }
+        return name to addresses
+    }
+
+    private fun question(m: ByteArray, length: Int): String? {
+        if (u16(m, 4) != 1) return null
         val name = StringBuilder()
         var i = HEADER
         while (true) {

@@ -104,4 +104,103 @@
     <string name="tile_text">Optional. Turn blocking on and off next to Wi\u2011Fi and brightness.</string>
     <string name="tile_added">Added</string>
     <string name="tile_help">Swipe down twice from the top of the screen, tap the edit button, and drag Dalt up to your other tiles.</string>
+
+    <string name="activity">Activity</string>
+    <string name="tab_all">All activity</string>
+    <string name="tab_blocked">Blocked</string>
+    <string name="tab_saved">Saved logs</string>
+    <string name="logging_on">Logging is on</string>
+    <string name="logging_off">Logging is off</string>
+    <string name="logging_stopped">Logging stopped</string>
+    <string name="logging_text">Choose apps to see which sites they contact, how much data they use, and what was blocked.</string>
+    <string name="choose_apps">Choose apps</string>
+    <string name="choose_text">Dalt records only these apps. This doesn\u2019t block them, and blocked apps can be recorded too. All of their traffic then passes through Dalt on your phone, which uses some extra battery.</string>
+    <string name="names_missing">Some names of sites are missing, because Private DNS is set to a fixed provider in Android\u2019s network settings.</string>
+    <string name="log_waiting">Nothing recorded yet. Use one of the chosen apps, then come back.</string>
+    <string name="log_empty">Nothing recorded for this time.</string>
+    <string name="nothing_blocked">Nothing was blocked for the chosen apps.</string>
+    <string name="today">Today</string>
+    <string name="any_app">Any app</string>
+    <string name="any_rule">Any rule</string>
+    <string name="data_used">Used %s</string>
+    <string name="unknown_server">Unknown server</string>
+    <string name="unknown_text">Dalt saw only the address %s. It learns names from lookups that happen while logging is on.</string>
+    <string name="tried_to_reach">%1$s tried to reach %2$s</string>
+    <string name="blocked_by">Blocked by %s</string>
+    <string name="mostly_between">Mostly between %1$s and %2$s</string>
+    <string name="saved_total">%1$s, %2$s</string>
+    <string name="no_logs">No saved logs</string>
+    <string name="saved_text">Only on this phone. Not part of backups.</string>
+    <string name="log_was_full">The log was full, so Dalt removed the oldest entries early.</string>
+    <string name="keep_for">Delete entries after</string>
+    <string name="delete_log">Delete log</string>
+    <string name="delete_all_logs">Delete all logs</string>
+    <string name="delete_all_question">Delete all logs?</string>
+    <string name="delete_log_question">Delete the log of %s?</string>
+    <string name="delete_log_text">This can\u2019t be undone. Your rules stay as they are.</string>
+    <string name="delete_everything">Delete everything</string>
+    <string name="delete_before_today">Only older than today</string>
+    <string name="delete_from_log">Delete from log</string>
+    <string name="stop_question">Stop logging %s?</string>
+    <string name="stop_text">You can keep what was recorded so far, or delete it.</string>
+    <string name="stop_keep">Stop and keep</string>
+    <string name="stop_delete">Stop and delete</string>
+    <string name="details">Details</string>
+    <string name="export">Export</string>
+    <string name="export_question">Export this log?</string>
+    <string name="export_text">The file shows every site %s contacted, and when. Anyone who gets the file can read it.</string>
+    <string name="exported">Log exported</string>
+    <string name="export_failed">The log couldn\u2019t be exported</string>
+    <string name="search_log">Search site or address</string>
+    <string name="maybe">%s (uncertain)</string>
+    <string name="connection_data">Sent %1$s · Received %2$s · %3$s</string>
+    <string name="only_newest">Only the newest %d entries are shown. Export includes all.</string>
+    <string name="allow_name">Allow %s</string>
+    <string name="block_name">Block %s</string>
+    <string name="allow_question">Allow it?</string>
+    <string name="allow_app_text">%1$s may use the internet again. This removes it from: %2$s.</string>
+    <string name="allow_site_text">All apps may reach %1$s again. This removes %3$s from: %2$s.</string>
+    <string name="pick_rule">Which rule should block it? It will be blocked in every app.</string>
+    <string name="pick_rule_off">Which rule should block it? Blocking is off, so this applies once you turn it on.</string>
+    <string name="rule_is_off">%s (off)</string>
+    <plurals name="apps_chosen">
+        <item quantity="one">%d app chosen</item>
+        <item quantity="other">%d apps chosen</item>
+    </plurals>
+    <plurals name="apps_logged">
+        <item quantity="one">Logging %d app</item>
+        <item quantity="other">Logging %d apps</item>
+    </plurals>
+    <plurals name="sites_contacted">
+        <item quantity="one">%d site</item>
+        <item quantity="other">%d sites</item>
+    </plurals>
+    <plurals name="requests_blocked">
+        <item quantity="one">%d request blocked</item>
+        <item quantity="other">%d requests blocked</item>
+    </plurals>
+    <plurals name="times_last">
+        <item quantity="one">%1$d time · last %2$s</item>
+        <item quantity="other">%1$d times · last %2$s</item>
+    </plurals>
+    <plurals name="bytes_times_last">
+        <item quantity="one">%1$s · %2$d time · last %3$s</item>
+        <item quantity="other">%1$s · %2$d times · last %3$s</item>
+    </plurals>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="last_days">
+        <item quantity="one">Last %d day</item>
+        <item quantity="other">Last %d days</item>
+    </plurals>
+    <plurals name="entries_between">
+        <item quantity="one">%1$d entry · %2$s</item>
+        <item quantity="other">%1$d entries · %2$s</item>
+    </plurals>
+    <plurals name="blocked_today">
+        <item quantity="one">%d blocked today</item>
+        <item quantity="other">%d blocked today</item>
+    </plurals>
 </resources>

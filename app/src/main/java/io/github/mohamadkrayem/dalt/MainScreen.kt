@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -63,9 +64,19 @@ fun MainScreen(ui: MainActivity) {
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var isNew by rememberSaveable { mutableStateOf(false) }
     var lockOpen by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(ui.openBlocked) {
+        if (ui.openBlocked) {
+            editing = null
+            tab = TAB_BLOCKED
+            ui.openBlocked = false
+        }
+    }
     val rule = ui.rules.find { it.id == editing }
 
-    if (rule == null) Home(ui, onLock = { lockOpen = true }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
+    val openTab = tab
+    if (openTab != null) ActivityScreen(ui, openTab, onTab = { tab = it }, onClose = { tab = null })
+    else if (rule == null) Home(ui, onLock = { lockOpen = true }, onActivity = { tab = TAB_ALL }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
     else RuleEditor(
         ui, rule,
         onClose = {
@@ -78,7 +89,7 @@ fun MainScreen(ui: MainActivity) {
 }
 
 @Composable
-private fun Home(ui: MainActivity, onLock: () -> Unit, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
+private fun Home(ui: MainActivity, onLock: () -> Unit, onActivity: () -> Unit, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
     Scaffold(
         // In landscape, Android's buttons or the camera can be at the side.
         Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -106,6 +117,7 @@ private fun Home(ui: MainActivity, onLock: () -> Unit, onEdit: (Rule) -> Unit, o
                 }
             }
             item { StatusCard(ui) }
+            item { ActivityCard(ui, onActivity) }
             items(ui.rules, key = { it.id }) { rule ->
                 RuleCard(rule, applied = ui.enabled, onSwitch = { ui.switchRule(rule, it) }, onClick = { onEdit(rule) })
             }
@@ -151,6 +163,26 @@ fun StatusCard(ui: DaltActivity) {
                 }
             }
             Switch(checked = on, onCheckedChange = null)
+        }
+    }
+}
+
+/** Leads to the logs. */
+@Composable
+private fun ActivityCard(ui: DaltActivity, onClick: () -> Unit) = Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(24.dp),
+    color = if (ui.logging) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+) {
+    Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(R.drawable.ic_activity, Modifier.size(28.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(stringResource(R.string.activity), style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (ui.logging) pluralStringResource(R.plurals.apps_logged, ui.logApps.size, ui.logApps.size) else stringResource(R.string.logging_off),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -211,8 +243,23 @@ fun AppIcon(name: String, size: Dp = 40.dp) {
 }
 
 @Composable
+fun SearchField(query: String, onChange: (String) -> Unit, hint: Int) = TextField(
+    value = query,
+    onValueChange = onChange,
+    placeholder = { Text(stringResource(hint)) },
+    leadingIcon = { Icon(R.drawable.ic_search) },
+    trailingIcon = {
+        if (query.isNotEmpty()) IconButton({ onChange("") }) { Icon(R.drawable.ic_close, label = R.string.clear) }
+    },
+    singleLine = true,
+    shape = CircleShape,
+    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
+    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
+)
+
+@Composable
 fun ColumnScope.Empty(text: Int) = Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-    Text(stringResource(text), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    Text(stringResource(text), Modifier.padding(horizontal = 40.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
 }
 
 @Composable

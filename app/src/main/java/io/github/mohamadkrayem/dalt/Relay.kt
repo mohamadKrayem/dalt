@@ -36,23 +36,34 @@ class Relay(
     private val local: InetAddress,
     private val relayAll: Boolean,
     private val dnsServers: () -> List<InetAddress>,
-    private val domains: () -> Set<String>,
-    /** Decides per connection: protocol, local port, remote address. */
-    private val isAllowed: (Int, Int, InetSocketAddress) -> Boolean,
+    private val traffic: Traffic,
     private val onFailure: () -> Unit,
 ) {
+    /** Decides what may pass, and hears what happens. Called on the relay's threads. */
+    interface Traffic {
+        class Verdict(val allowed: Boolean, val log: LiveEntry? = null)
+
+        /** A new connection: may it pass, and should its data be counted? */
+        fun connect(protocol: Int, localPort: Int, remote: InetSocketAddress): Verdict
+
+        /** Whether this lookup is refused. */
+        fun refuses(localPort: Int, site: String): Boolean
+
+        fun answered(localPort: Int, message: ByteArray, length: Int)
+    }
+
     private val localIp = Packets.i32(local.address, 0)
-    private class Session(val port: Int) {
+    private class Session(val port: Int, val log: LiveEntry?) {
         @Volatile var lastUsed = now()
         @Volatile var closed = false
     }
 
     private data class FlowKey(val localPort: Int, val ip: Int, val port: Int)
-    private class Flow(val key: FlowKey, val channel: DatagramChannel, val targets: List<InetSocketAddress>, val dns: Boolean) {
+    private class Flow(val key: FlowKey, val channel: DatagramChannel, val targets: List<InetSocketAddress>, val dns: Boolean, val log: LiveEntry?) {
         @Volatile var lastUsed = now()
     }
 
-    private class Side(val channel: SocketChannel) {
+    private class Side(val channel: SocketChannel, val isApp: Boolean) {
         val received: ByteBuffer = ByteBuffer.allocate(32 * 1024)
         var ended = false
         var outputClosed = false
@@ -95,7 +106,8 @@ class Relay(
         selector.wakeup()
         threads.forEach { it.join(2000) }
         selector.keys().toList().forEach { closeQuietly(it.channel()) }
-        flows.values.forEach { closeQuietly(it.channel) }
+        flows.values.forEach { it.log?.close(); closeQuietly(it.channel) }
+        sessions.values.forEach { it.log?.close() }
         closeQuietly(selector)
         wakePipe.forEach { runCatching { Os.close(it) } }
     }
@@ -163,8 +175,9 @@ class Relay(
             var session = sessions[key]
             val isSyn = Packets.u8(p, tcp + 13) and 0x12 == 0x02
             if (isSyn && (session == null || session.closed || session.port != dstPort)) {
-                if (!isAllowed(Packets.TCP, srcPort, address(dst, dstPort))) return
-                session = Session(dstPort).also { sessions[key] = it }
+                val verdict = traffic.connect(Packets.TCP, srcPort, address(dst, dstPort))
+                if (!verdict.allowed) return
+                session = Session(dstPort, verdict.log).also { sessions.put(key, it)?.log?.close() }
             }
             if (session == null || session.port != dstPort) return
             session.lastUsed = now()
@@ -181,7 +194,7 @@ class Relay(
         val isDns = dstPort == 53
         if (isDns) {
             val name = Dns.queryName(payload, payload.size)
-            if (name != null && Rules.isDomainBlocked(name, domains())) {
+            if (name != null && traffic.refuses(srcPort, name)) {
                 val reply = Dns.notFound(payload, payload.size)
                 output.write(Packets.buildUdp(dst, dstPort, localIp, srcPort, reply, reply.size))
                 return
@@ -193,6 +206,7 @@ class Relay(
         val key = FlowKey(srcPort, dst, dstPort)
         val flow = flows[key] ?: openFlow(key, isDns) ?: return
         flow.lastUsed = now()
+        flow.log?.sent(payload.size)
         var sent = false
         for (target in flow.targets) {
             try {
@@ -206,11 +220,14 @@ class Relay(
     }
 
     private fun openFlow(key: FlowKey, dns: Boolean): Flow? {
+        var log: LiveEntry? = null
         val targets = if (key.ip == DNS_IP) {
             dnsServers().take(2).map { InetSocketAddress(it, 53) }
         } else {
             val target = address(key.ip, key.port)
-            if (!isAllowed(Packets.UDP, key.localPort, target)) return null
+            val verdict = traffic.connect(Packets.UDP, key.localPort, target)
+            if (!verdict.allowed) return null
+            log = verdict.log
             listOf(target)
         }
         if (targets.isEmpty()) return null
@@ -219,9 +236,10 @@ class Relay(
         channel.configureBlocking(false)
         if (!vpn.protect(channel.socket())) {
             channel.close()
+            log?.close()
             return null
         }
-        val flow = Flow(key, channel, targets, dns)
+        val flow = Flow(key, channel, targets, dns, log)
         flows[key] = flow
         registrations.add(flow)
         selector.wakeup()
@@ -230,6 +248,7 @@ class Relay(
 
     private fun removeFlow(flow: Flow) {
         flows.remove(flow.key, flow)
+        flow.log?.close()
         closeQuietly(flow.channel)
     }
 
@@ -275,7 +294,9 @@ class Relay(
                 flow.lastUsed = now()
                 var data = buffer.array()
                 var length = buffer.position()
+                flow.log?.received(length)
                 if (flow.dns) {
+                    traffic.answered(flow.key.localPort, data, length)
                     Dns.clampTtl(data, length, DNS_CACHE_SECONDS)
                     if (length > MTU - 28) {
                         data = Dns.truncated(data, length)
@@ -294,18 +315,20 @@ class Relay(
         while (true) {
             val client = server?.accept() ?: return
             var remote: SocketChannel? = null
+            var log: LiveEntry? = null
             try {
                 val from = client.socket().remoteSocketAddress as InetSocketAddress
                 val session = sessions[sessionKey(Packets.i32(from.address.address, 0), from.port)]
                     ?: throw IOException("unknown connection")
+                log = session.log
                 client.configureBlocking(false)
                 client.socket().tcpNoDelay = true
                 remote = SocketChannel.open()
                 remote.configureBlocking(false)
                 remote.socket().tcpNoDelay = true
                 if (!vpn.protect(remote.socket())) throw IOException("protect failed")
-                val near = Side(client)
-                val far = Side(remote)
+                val near = Side(client, isApp = true)
+                val far = Side(remote, isApp = false)
                 near.peer = far
                 far.peer = near
                 near.session = session
@@ -315,6 +338,7 @@ class Relay(
                 far.key = remote.register(selector, if (connected) 0 else SelectionKey.OP_CONNECT, far)
                 if (connected) updateInterest(near)
             } catch (_: IOException) {
+                log?.close()
                 runCatching { client.socket().setSoLinger(true, 0) }
                 closeQuietly(client)
                 remote?.let(::closeQuietly)
@@ -324,7 +348,13 @@ class Relay(
 
     private fun transfer(side: Side, key: SelectionKey) {
         if (key.isConnectable) side.channel.finishConnect()
-        if (key.isReadable && side.channel.read(side.received) < 0) side.ended = true
+        if (key.isReadable) {
+            val start = side.received.position()
+            val count = side.channel.read(side.received)
+            if (count < 0) side.ended = true
+            else if (side.isApp) side.session.log?.sent(side.received.array(), start, count)
+            else side.session.log?.received(count)
+        }
         flush(side)
         flush(side.peer)
         if (side.outputClosed && side.peer.outputClosed) close(side) else updateInterest(side)
@@ -356,6 +386,7 @@ class Relay(
     private fun close(side: Side) {
         side.session.lastUsed = now()
         side.session.closed = true
+        side.session.log?.close()
         closeQuietly(side.channel)
         closeQuietly(side.peer.channel)
     }
@@ -380,7 +411,7 @@ class Relay(
         // Closed sessions linger briefly for the final packets; the rest is a
         // handshake that never completed.
         val live = selector.keys().mapNotNullTo(HashSet()) { k -> (k.attachment() as? Side)?.session?.takeIf { k.isValid } }
-        sessions.entries.removeAll { (_, s) -> s !in live && time - s.lastUsed > 60_000 }
+        sessions.entries.removeAll { (_, s) -> (s !in live && time - s.lastUsed > 60_000).also { if (it) s.log?.close() } }
     }
 
     companion object {
@@ -390,6 +421,7 @@ class Relay(
         private const val DNS_CACHE_SECONDS = 30
         const val MTU = 1500
         const val DNS = "10.1.10.2"
+        val DNS_ADDRESS = InetSocketAddress(InetAddress.getByName(DNS), 53)
         private const val DNS_IP = 0x0A010A02
 
         private fun now() = System.nanoTime() / 1_000_000

@@ -58,6 +58,32 @@ class Prefs(private val context: Context) {
         get() = prefs.getLong("lockFailedAt", 0)
         set(value) = prefs.edit(commit = true) { putLong("lockFailedAt", value) }
 
+    /** The switch for logging; works without the main switch. */
+    var logging: Boolean
+        get() = prefs.getBoolean("logging", false)
+        set(value) = prefs.edit { putBoolean("logging", value) }
+
+    /** Package names of the apps to log. */
+    var logApps: Set<String>
+        get() = prefs.getStringSet("logApps", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("logApps", value) }
+
+    /** How long entries are kept. */
+    var logDays: Int
+        get() = prefs.getInt("logDays", 7)
+        set(value) = prefs.edit { putInt("logDays", value) }
+
+    /** Old entries had to go early to make room. */
+    var logWasFull: Boolean
+        get() = prefs.getBoolean("logWasFull", false)
+        set(value) = prefs.edit { putBoolean("logWasFull", value) }
+
+    /** The apps being logged right now. */
+    val loggedNow get() = if (logging) logApps else emptySet()
+
+    /** Whether the service has anything to do. */
+    val active get() = enabled || loggedNow.isNotEmpty()
+
     fun addListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(l)
     fun removeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(l)
 

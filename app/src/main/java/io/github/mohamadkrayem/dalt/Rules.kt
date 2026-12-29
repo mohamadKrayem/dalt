@@ -38,6 +38,12 @@ object Rules {
         }
     }
 
+    /** The active rules that block this app on this connection. */
+    fun blockingApp(rules: List<Rule>, app: String, type: NetworkType?) = rules.filter { app in combine(listOf(it)).apps(type) }
+
+    /** The active rules that block this site. */
+    fun blockingSite(rules: List<Rule>, site: String) = rules.filter { it.on && isDomainBlocked(site, it.sites) }
+
     /** An app or site is blocked as soon as one active rule blocks it. */
     fun combine(rules: List<Rule>): Blocked {
         val active = rules.filter { it.on }

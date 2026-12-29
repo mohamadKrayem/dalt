@@ -3,6 +3,16 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.3.0
+
+- **Activity log:** choose apps and see which sites they contact, how much data they use and what was
+  blocked. Works with or without blocking an app. **Details** shows every connection and exports it.
+- **Blocked list:** see which rule stopped a request, and allow the app or site from there.
+- **Saved logs:** see what is stored and delete it, by site, by app or all at once. Logs stay on your
+  phone and are deleted after 7 days, or after 1 or 30 if you prefer.
+- **More reliable:** if Android ends Dalt and forgets to restart it, blocking comes back within about
+  15 minutes instead of only when you open the app.
+
 ## 1.2.0
 
 - **App lock:** protect Dalt with its own password, and optionally a fingerprint. It covers the app,

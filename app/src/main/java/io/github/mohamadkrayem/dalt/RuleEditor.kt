@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -92,19 +91,7 @@ private fun ColumnScope.AppsTab(apps: List<AppItem>?, rule: Rule, onChange: (Rul
             (app.label.contains(text, true) || app.name.contains(text, true))
     }
 
-    TextField(
-        value = query,
-        onValueChange = { query = it },
-        placeholder = { Text(stringResource(R.string.search)) },
-        leadingIcon = { Icon(R.drawable.ic_search) },
-        trailingIcon = {
-            if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(R.drawable.ic_close, label = R.string.clear) }
-        },
-        singleLine = true,
-        shape = CircleShape,
-        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
-    )
+    SearchField(query, { query = it }, R.string.search)
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -21,6 +21,7 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Apps:** block each app on Wi-Fi, on mobile data, or on both.
 - **Sites:** block a whole site and its subdomains, in every app.
 - **Rules:** group apps and sites into rules, and turn on one or several at a time.
+- **Activity log:** see which sites the apps you choose contact, how much data they use and what was blocked. It stays on your phone.
 - **App lock:** protect Dalt and its tile with a password or fingerprint.
 - **Quick Settings tile:** turn blocking on or off next to Wi-Fi and brightness. Hold the tile to switch single rules.
 
@@ -68,6 +69,7 @@ e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
 ## Good to know
 
 - Android allows one active VPN at a time, so Dalt can't run together with another VPN.
+- Dalt passes on the traffic of logged apps. This uses some extra battery, and these apps can't reach IPv6-only services or devices on your local network.
 - The app lock can't stop someone who can unlock your phone from force-stopping or uninstalling Dalt in Android's settings.
 - A forgotten Dalt password can't be recovered.
 - When Dalt is off, it leaves nothing behind: no tunnel, no background service, no notification.

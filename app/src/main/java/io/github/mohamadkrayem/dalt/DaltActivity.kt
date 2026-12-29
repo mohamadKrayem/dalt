@@ -27,6 +27,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.concurrent.thread
@@ -41,6 +42,15 @@ abstract class DaltActivity : ComponentActivity() {
     var rules by mutableStateOf(emptyList<Rule>())
         private set
     var connection by mutableStateOf(Connection())
+        private set
+
+    var logging by mutableStateOf(false)
+        private set
+    var logApps by mutableStateOf(emptySet<String>())
+        private set
+    var logDays by mutableIntStateOf(7)
+        private set
+    var logWasFull by mutableStateOf(false)
         private set
 
     /** Whether [SetupSheet] is showing. */
@@ -68,8 +78,9 @@ abstract class DaltActivity : ComponentActivity() {
         private set
     val locked get() = lockOn && !Lock.open
 
-    /** The user turned blocking on, but VPN permission has to come first. */
-    private var turnOnWhenAllowed = false
+    /** The user turned something on, but VPN permission has to come first. */
+    private enum class Waiting { BLOCKING, LOGGING }
+    private var waiting: Waiting? = null
 
     private var fingerprintPrompt: CancellationSignal? = null
 
@@ -92,7 +103,7 @@ abstract class DaltActivity : ComponentActivity() {
         prefs = Prefs(this)
         monitor = NetworkMonitor(this, Handler(mainLooper)) { connection = it }
         setupOpen = savedInstanceState?.getBoolean("setupOpen") ?: false
-        turnOnWhenAllowed = savedInstanceState?.getBoolean("turnOn") ?: false
+        waiting = savedInstanceState?.getString("waiting")?.let(Waiting::valueOf)
         readPrefs()
         readPermissions()
     }
@@ -100,7 +111,7 @@ abstract class DaltActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("setupOpen", setupOpen)
-        outState.putBoolean("turnOn", turnOnWhenAllowed)
+        outState.putString("waiting", waiting?.name)
     }
 
     override fun onStart() {
@@ -142,6 +153,10 @@ abstract class DaltActivity : ComponentActivity() {
         enabled = prefs.enabled
         rules = prefs.rules
         tileAdded = prefs.tileAdded
+        logging = prefs.logging
+        logApps = prefs.logApps
+        logDays = prefs.logDays
+        logWasFull = prefs.logWasFull
         lockOn = prefs.lockPassword != null
         lockFingerprint = prefs.lockFingerprint
         lockDelayed = prefs.lockDelayed
@@ -153,7 +168,7 @@ abstract class DaltActivity : ComponentActivity() {
     protected fun saveRules(changed: List<Rule>) {
         prefs.rules = changed
         readPrefs()
-        if (prefs.enabled) BlockVpnService.sync(this)
+        if (prefs.active) BlockVpnService.sync(this)
     }
 
     fun switchRule(rule: Rule, on: Boolean) = saveRules(rules.map { if (it.id == rule.id) it.copy(on = on) else it })
@@ -167,9 +182,32 @@ abstract class DaltActivity : ComponentActivity() {
         }
     }
 
-    protected fun askThenTurnOn() {
-        turnOnWhenAllowed = true
+    protected fun askThenTurnOn() = ask(Waiting.BLOCKING)
+
+    private fun ask(turnOn: Waiting) {
+        waiting = turnOn
         setupOpen = true
+    }
+
+    fun switchLogging(on: Boolean) {
+        when {
+            !on -> if (prefs.logging) BlockVpnService.switchLogging(this, false)
+            VpnService.prepare(this) == null -> BlockVpnService.switchLogging(this, true)
+            else -> ask(Waiting.LOGGING)
+        }
+    }
+
+    fun logApp(name: String, on: Boolean) {
+        prefs.logApps = if (on) prefs.logApps + name else prefs.logApps - name
+        if (prefs.logApps.isEmpty()) prefs.logging = false
+        readPrefs()
+        BlockVpnService.syncIfRunning(this)
+    }
+
+    fun keepLogsFor(days: Int) {
+        prefs.logDays = days
+        readPrefs()
+        LogStore.get(this).cleanUpSoon()
     }
 
     // ---- Permissions ----
@@ -285,7 +323,7 @@ abstract class DaltActivity : ComponentActivity() {
         setupOpen = false
         vpnRefused = false
         tileHelp = false
-        turnOnWhenAllowed = false
+        waiting = null
         prefs.welcomed = true
     }
 
@@ -296,9 +334,11 @@ abstract class DaltActivity : ComponentActivity() {
 
     private fun vpnGranted() {
         readPermissions()
-        if (!turnOnWhenAllowed) return
-        turnOnWhenAllowed = false
-        BlockVpnService.switch(this, true)
+        when (waiting ?: return) {
+            Waiting.BLOCKING -> BlockVpnService.switch(this, true)
+            Waiting.LOGGING -> BlockVpnService.switchLogging(this, true)
+        }
+        waiting = null
         if (notificationsAllowed) closeSetup()
     }
 
