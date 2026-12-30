@@ -58,25 +58,30 @@ fun DaltTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
+private enum class Tool { ACTIVITY, NOTES, CHECKUP }
+
 @Composable
 fun MainScreen(ui: MainActivity) {
     // The rule being edited, and whether it was only just added.
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     var isNew by rememberSaveable { mutableStateOf(false) }
     var lockOpen by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf<Int?>(null) }
+    var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_ALL) }
     LaunchedEffect(ui.openBlocked) {
         if (ui.openBlocked) {
             editing = null
+            tool = Tool.ACTIVITY
             tab = TAB_BLOCKED
             ui.openBlocked = false
         }
     }
     val rule = ui.rules.find { it.id == editing }
 
-    val openTab = tab
-    if (openTab != null) ActivityScreen(ui, openTab, onTab = { tab = it }, onClose = { tab = null })
-    else if (rule == null) Home(ui, onLock = { lockOpen = true }, onActivity = { tab = TAB_ALL }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
+    if (tool == Tool.ACTIVITY) ActivityScreen(ui, tab, onTab = { tab = it }, onClose = { tool = null })
+    else if (tool == Tool.NOTES) NotesScreen(ui, onClose = { tool = null })
+    else if (tool == Tool.CHECKUP) CheckupScreen(ui, onClose = { tool = null })
+    else if (rule == null) Home(ui, onLock = { lockOpen = true }, onTool = { tool = it; tab = TAB_ALL }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
     else RuleEditor(
         ui, rule,
         onClose = {
@@ -89,7 +94,7 @@ fun MainScreen(ui: MainActivity) {
 }
 
 @Composable
-private fun Home(ui: MainActivity, onLock: () -> Unit, onActivity: () -> Unit, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
+private fun Home(ui: MainActivity, onLock: () -> Unit, onTool: (Tool) -> Unit, onEdit: (Rule) -> Unit, onAdd: () -> Unit) {
     Scaffold(
         // In landscape, Android's buttons or the camera can be at the side.
         Modifier.background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
@@ -117,7 +122,7 @@ private fun Home(ui: MainActivity, onLock: () -> Unit, onActivity: () -> Unit, o
                 }
             }
             item { StatusCard(ui) }
-            item { ActivityCard(ui, onActivity) }
+            item { ToolsCard(ui, onTool) }
             items(ui.rules, key = { it.id }) { rule ->
                 RuleCard(rule, applied = ui.enabled, onSwitch = { ui.switchRule(rule, it) }, onClick = { onEdit(rule) })
             }
@@ -167,25 +172,48 @@ fun StatusCard(ui: DaltActivity) {
     }
 }
 
-/** Leads to the logs. */
+/** Leads to everything besides the rules. */
 @Composable
-private fun ActivityCard(ui: DaltActivity, onClick: () -> Unit) = Surface(
-    onClick = onClick,
+private fun ToolsCard(ui: MainActivity, onOpen: (Tool) -> Unit) = Surface(
     shape = RoundedCornerShape(24.dp),
-    color = if (ui.logging) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
 ) {
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(R.drawable.ic_activity, Modifier.size(28.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-            Text(stringResource(R.string.activity), style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (ui.logging) pluralStringResource(R.plurals.apps_logged, ui.logApps.size, ui.logApps.size) else stringResource(R.string.logging_off),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+    Column {
+        ToolRow(
+            R.drawable.ic_activity, stringResource(R.string.activity), active = ui.logging,
+            if (ui.logging) pluralStringResource(R.plurals.apps_logged, ui.logApps.size, ui.logApps.size) else stringResource(R.string.logging_off),
+        ) { onOpen(Tool.ACTIVITY) }
+        val sorted = if (ui.noteAccess && ui.noteSorting) ui.noteBatched.size + ui.noteNever.size else 0
+        ToolRow(
+            R.drawable.ic_bell, stringResource(R.string.notes), active = sorted > 0 || ui.noteAccess && ui.noteHistory,
+            when {
+                sorted > 0 -> pluralStringResource(R.plurals.apps_sorted, sorted, sorted)
+                ui.noteAccess && ui.noteHistory -> stringResource(R.string.history_on)
+                else -> stringResource(R.string.notes_off)
+            },
+        ) { onOpen(Tool.NOTES) }
+        val found = ui.accesses?.sumOf { Checkup.findings(it, ui.accepted).size }
+        ToolRow(
+            R.drawable.ic_eye, stringResource(R.string.checkup), active = (found ?: 0) > 0,
+            when (found) {
+                null -> stringResource(R.string.checkup_reading)
+                0 -> stringResource(R.string.checkup_clear)
+                else -> pluralStringResource(R.plurals.checkup_found, found, found)
+            },
+        ) { onOpen(Tool.CHECKUP) }
     }
 }
+
+@Composable
+private fun ToolRow(@DrawableRes icon: Int, title: String, active: Boolean, text: String, onClick: () -> Unit) =
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, Modifier.size(28.dp), tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 
 /** One rule with its switch. It looks faded unless it is being [applied]. */
 @Composable

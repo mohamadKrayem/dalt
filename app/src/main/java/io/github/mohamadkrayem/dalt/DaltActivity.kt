@@ -149,7 +149,7 @@ abstract class DaltActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun readPrefs() {
+    protected open fun readPrefs() {
         enabled = prefs.enabled
         rules = prefs.rules
         tileAdded = prefs.tileAdded
@@ -380,7 +380,7 @@ abstract class DaltActivity : ComponentActivity() {
         }
     }
 
-    private fun openSettings(intent: Intent) = try {
+    protected fun openSettings(intent: Intent) = try {
         startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         startActivity(Intent(Settings.ACTION_SETTINGS))

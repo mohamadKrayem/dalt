@@ -84,6 +84,51 @@ class Prefs(private val context: Context) {
     /** Whether the service has anything to do. */
     val active get() = enabled || loggedNow.isNotEmpty()
 
+    /** The switch for sorting notifications. While it is off, all of them arrive as usual. */
+    var noteSorting: Boolean
+        get() = prefs.getBoolean("noteSorting", false)
+        set(value) = prefs.edit { putBoolean("noteSorting", value) }
+
+    /** Apps whose notifications arrive in batches, and apps whose notifications never do. */
+    var noteBatched: Set<String>
+        get() = prefs.getStringSet("noteBatched", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("noteBatched", value) }
+    var noteNever: Set<String>
+        get() = prefs.getStringSet("noteNever", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("noteNever", value) }
+
+    /** When batches arrive, in minutes since midnight. Never empty. */
+    var noteTimes: Set<Int>
+        get() = prefs.getStringSet("noteTimes", null)?.map { it.toInt() }?.toSortedSet()?.ifEmpty { null } ?: setOf(13 * 60, 19 * 60)
+        set(value) = prefs.edit { putStringSet("noteTimes", value.map { it.toString() }.toSet()) }
+
+    /** Keeps the history of notifications, except of the apps in [noteUnsaved], for [noteDays]. */
+    var noteHistory: Boolean
+        get() = prefs.getBoolean("noteHistory", false)
+        set(value) = prefs.edit { putBoolean("noteHistory", value) }
+    var noteUnsaved: Set<String>
+        get() = prefs.getStringSet("noteUnsaved", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("noteUnsaved", value) }
+    var noteDays: Int
+        get() = prefs.getInt("noteDays", 7)
+        set(value) = prefs.edit { putInt("noteDays", value) }
+
+    /** How to treat a notification of [app] right now. */
+    fun deliveryNow(app: String) = when {
+        !noteSorting -> Delivery.NOW
+        app in noteNever -> Delivery.NEVER
+        app in noteBatched -> Delivery.BATCH
+        else -> Delivery.NOW
+    }
+
+    /** Whether [NoteService] has anything to do. */
+    val notesActive get() = noteHistory || noteSorting && (noteBatched.isNotEmpty() || noteNever.isNotEmpty())
+
+    /** Permissions of apps that the user called fine; see [Checkup.key]. */
+    var accepted: Set<String>
+        get() = prefs.getStringSet("accepted", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("accepted", value) }
+
     fun addListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.registerOnSharedPreferenceChangeListener(l)
     fun removeListener(l: SharedPreferences.OnSharedPreferenceChangeListener) = prefs.unregisterOnSharedPreferenceChangeListener(l)
 

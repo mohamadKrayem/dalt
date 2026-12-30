@@ -4,13 +4,17 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -22,8 +26,36 @@ class AppItem(val name: String, val label: String, val isSystem: Boolean)
 
 /** The app itself: the list of rules and the editor for one rule. */
 class MainActivity : DaltActivity() {
+    /** Every installed app except this one, and those that can use the internet. */
+    var installed by mutableStateOf<List<AppItem>?>(null)
+        private set
     var apps by mutableStateOf<List<AppItem>?>(null)
         private set
+
+    /** What each app may use, Dalt included. */
+    var accesses by mutableStateOf<List<AppAccess>?>(null)
+        private set
+    var accepted by mutableStateOf(emptySet<String>())
+        private set
+
+    // Sorting notifications; see the same names in [Prefs].
+    var noteAccess by mutableStateOf(false)
+        private set
+    var noteSorting by mutableStateOf(false)
+        private set
+    var noteBatched by mutableStateOf(emptySet<String>())
+        private set
+    var noteNever by mutableStateOf(emptySet<String>())
+        private set
+    var noteTimes by mutableStateOf(emptySet<Int>())
+        private set
+    var noteHistory by mutableStateOf(false)
+        private set
+    var noteUnsaved by mutableStateOf(emptySet<String>())
+        private set
+    var noteDays by mutableIntStateOf(7)
+        private set
+    val noteStore by lazy { NoteStore.get(this) }
 
     val logStore by lazy { LogStore.get(this) }
 
@@ -67,27 +99,50 @@ class MainActivity : DaltActivity() {
         loadApps()
     }
 
+    override fun onResume() {
+        super.onResume()
+        noteAccess = NoteService.allowed(this)
+        if (noteAccess) NoteService.sync(this) // It may have been allowed just now.
+    }
+
+    override fun readPrefs() {
+        super.readPrefs()
+        accepted = prefs.accepted
+        noteSorting = prefs.noteSorting
+        noteBatched = prefs.noteBatched
+        noteNever = prefs.noteNever
+        noteTimes = prefs.noteTimes
+        noteHistory = prefs.noteHistory
+        noteUnsaved = prefs.noteUnsaved
+        noteDays = prefs.noteDays
+    }
+
     /** The tile sends the user here when VPN permission is missing, the notification to see what was blocked. */
     private fun readIntent(intent: Intent) {
         if (intent.getBooleanExtra(ASK_AND_TURN_ON, false)) askThenTurnOn()
         if (intent.getBooleanExtra(OPEN_BLOCKED, false)) openBlocked = true
     }
 
-    /** Lists every installed app that can use the internet, except this one. */
+    /** Lists the installed apps, and then what they may use. */
     private fun loadApps() = thread {
         val pm = packageManager
-        val loaded = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
-            .filter { it.packageName != packageName }
-            .filter { it.requestedPermissions?.contains(Manifest.permission.INTERNET) == true }
-            .mapNotNull { info ->
-                val app = info.applicationInfo ?: return@mapNotNull null
-                val preinstalled = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
-                // Preinstalled apps with an icon (browser, mail...) count as normal apps.
-                val isSystem = preinstalled && pm.getLaunchIntentForPackage(info.packageName) == null
-                AppItem(info.packageName, app.loadLabel(pm).toString(), isSystem)
-            }
-            .sortedBy { it.label.lowercase() }
+        val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        val (online, offline) = packages.filter { it.packageName != packageName }
+            .partition { it.requestedPermissions?.contains(Manifest.permission.INTERNET) == true }
+        fun items(infos: List<PackageInfo>) = infos.mapNotNull { info ->
+            val app = info.applicationInfo ?: return@mapNotNull null
+            val preinstalled = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
+            // Preinstalled apps with an icon (browser, mail...) count as normal apps.
+            val isSystem = preinstalled && pm.getLaunchIntentForPackage(info.packageName) == null
+            AppItem(info.packageName, app.loadLabel(pm).toString(), isSystem)
+        }
+        val loaded = items(online).sortedBy { it.label.lowercase() }
         runOnUiThread { apps = loaded }
+        val all = (loaded + items(offline)).sortedBy { it.label.lowercase() }
+        runOnUiThread { installed = all }
+        val reader = AccessReader(this)
+        val read = packages.mapNotNull { info -> info.applicationInfo?.let { reader.read(info, it) } }.sortedBy { it.label.lowercase() }
+        runOnUiThread { accesses = read }
     }
 
     /** Adds an empty rule and returns its id. */
@@ -103,7 +158,7 @@ class MainActivity : DaltActivity() {
 
     // ---- Logs ----
 
-    fun labelOf(app: String) = apps?.find { it.name == app }?.label ?: app
+    fun labelOf(app: String) = (installed ?: apps)?.find { it.name == app }?.label ?: app
 
     /** Choosing the first apps also starts logging them. */
     fun appsChosen() {
@@ -144,6 +199,73 @@ class MainActivity : DaltActivity() {
             }
         }.isSuccess
         runOnUiThread { Toast.makeText(this, if (saved) R.string.exported else R.string.export_failed, Toast.LENGTH_LONG).show() }
+    }
+
+    // ---- Permissions of other apps ----
+
+    fun accept(app: String, findings: List<Access>) {
+        prefs.accepted += findings.map { Checkup.key(app, it) }
+        readPrefs()
+    }
+
+    fun forgetAccepted() {
+        prefs.accepted = emptySet()
+        readPrefs()
+    }
+
+    /** Only Android's own settings can change what an app may use. */
+    fun changeAccess(app: String, access: Access) = openSettings(when (access) {
+        Access.SCREEN -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        Access.NOTIFICATIONS -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        Access.ADMIN -> Intent(Settings.ACTION_SECURITY_SETTINGS)
+        Access.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", app, null))
+        Access.FILES -> if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.fromParts("package", app, null)) else appInfo(app)
+        else -> appInfo(app)
+    })
+
+    private fun appInfo(app: String) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app, null))
+    fun openAppInfo() = openSettings(appInfo(packageName))
+
+    // ---- Notifications ----
+
+    fun allowNotes() = openSettings(
+        if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NoteService.component(this).flattenToString())
+        else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    )
+
+    fun delivery(app: String) = when (app) {
+        in noteNever -> Delivery.NEVER
+        in noteBatched -> Delivery.BATCH
+        else -> Delivery.NOW
+    }
+
+    /** The first choice for an app also turns sorting on. */
+    fun deliver(app: String, delivery: Delivery) = changeNotes {
+        val first = prefs.noteBatched.isEmpty() && prefs.noteNever.isEmpty()
+        prefs.noteBatched = if (delivery == Delivery.BATCH) prefs.noteBatched + app else prefs.noteBatched - app
+        prefs.noteNever = if (delivery == Delivery.NEVER) prefs.noteNever + app else prefs.noteNever - app
+        if (first && delivery != Delivery.NOW) prefs.noteSorting = true
+    }
+
+    fun switchSorting(on: Boolean) = changeNotes { prefs.noteSorting = on }
+    fun switchHistory(on: Boolean) = changeNotes { prefs.noteHistory = on }
+    fun changeTimes(times: Set<Int>) = changeNotes { prefs.noteTimes = times }
+    fun saveNotesOf(app: String, on: Boolean) = changeNotes { prefs.noteUnsaved = if (on) prefs.noteUnsaved - app else prefs.noteUnsaved + app }
+
+    fun keepNotesFor(days: Int) {
+        changeNotes { prefs.noteDays = days }
+        noteStore.cleanUpSoon()
+    }
+
+    private fun changeNotes(change: () -> Unit) {
+        change()
+        readPrefs()
+        NoteService.sync(this)
+    }
+
+    fun openApp(app: String) {
+        openSettings(packageManager.getLaunchIntentForPackage(app) ?: appInfo(app))
     }
 
     companion object {

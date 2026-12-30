@@ -66,7 +66,7 @@ fun ActivityScreen(ui: MainActivity, tab: Int, onTab: (Int) -> Unit, onClose: ()
 private fun Page(title: Int, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) = Page(stringResource(title), onClose, content = content)
 
 @Composable
-private fun Page(title: String, onClose: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun Page(title: String, onClose: () -> Unit, action: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     BackHandler(onBack = onClose)
     Scaffold { padding ->
         Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
@@ -473,7 +473,7 @@ private fun TimeFilter(ui: MainActivity, today: Boolean, onToday: (Boolean) -> U
 
 /** A chip that filters by one of [options], or by none. */
 @Composable
-private fun Choice(any: Int, chosen: String?, options: List<String>, label: (String) -> String, onChoose: (String?) -> Unit) = Box {
+fun Choice(any: Int, chosen: String?, options: List<String>, label: (String) -> String, onChoose: (String?) -> Unit) = Box {
     var open by remember { mutableStateOf(false) }
     FilterChip(chosen != null, { open = true }, { Text(chosen?.let(label) ?: stringResource(any)) })
     DropdownMenu(open, { open = false }) {
@@ -484,7 +484,7 @@ private fun Choice(any: Int, chosen: String?, options: List<String>, label: (Str
 }
 
 @Composable
-private fun LogRow(onClick: () -> Unit, icon: @Composable () -> Unit, title: String, lines: List<String>, action: @Composable () -> Unit = {}) = Row(
+fun LogRow(onClick: () -> Unit, icon: @Composable () -> Unit, title: String, lines: List<String>, action: @Composable () -> Unit = {}) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 20.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
@@ -507,7 +507,7 @@ private fun siteName(site: String?, uncertain: Boolean) = when {
 private fun bytes(count: Long): String = Formatter.formatShortFileSize(LocalContext.current, count)
 
 @Composable
-private fun moment(time: Long) = date(LocalContext.current, time, DateUtils.FORMAT_SHOW_TIME or if (time < startOfToday()) DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL else 0)
+fun moment(time: Long) = date(LocalContext.current, time, DateUtils.FORMAT_SHOW_TIME or if (time < startOfToday()) DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL else 0)
 
 @Composable
 private fun exactMoment(time: Long): String = remember(time) {
