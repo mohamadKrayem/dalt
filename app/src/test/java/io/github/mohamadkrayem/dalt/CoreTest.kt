@@ -237,6 +237,7 @@ class CoreTest {
         // Delivered now, and not held again, even a while later.
         assertEquals(0, Batches.holdFor(times, at(10, 8), at(10, 13)))
         assertEquals(0, Batches.holdFor(times, at(10, 8), at(10, 14)))
+        assertEquals(0, Batches.holdFor(times, at(10, 13) + 300, at(10, 14)))
         // New ones right after a delivery still belong to it, later ones don't.
         assertEquals(0, Batches.holdFor(times, at(10, 13, 2), at(10, 13, 2)))
         assertEquals(5 * hour, Batches.holdFor(times, at(10, 14), at(10, 14)))

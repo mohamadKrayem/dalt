@@ -22,11 +22,11 @@ object Batches {
     fun last(times: Collection<Int>, now: Long): Long = around(times, now).filter { it <= now }.max()
     fun next(times: Collection<Int>, now: Long): Long = around(times, now).filter { it > now }.min()
 
-    /** How long to hold a notification that was first [posted] then; 0 lets it through. */
+    /** How long to hold a notification that was [posted] then; 0 lets it through. */
     fun holdFor(times: Collection<Int>, posted: Long, now: Long): Long {
         val last = last(times, now)
-        // Posted before the last delivery: it has just been delivered.
-        return if (posted <= last || now - last < WINDOW_MS) 0 else next(times, now) - now
+        // Android gives a delivered notification a new time, just after the set time.
+        return if (posted - last < WINDOW_MS) 0 else next(times, now) - now
     }
 
     private fun around(times: Collection<Int>, now: Long) = listOf(-1, 0, 1).flatMap { day ->
@@ -85,7 +85,7 @@ class NoteService : NotificationListenerService() {
                 val now = System.currentTimeMillis()
                 // It has waited until the time it was given, even if the set times have changed since.
                 val due = NoteStore.get(this).held()[sbn.key]
-                if (due != null && due <= now && sbn.postTime < due) return
+                if (due != null && due <= now && sbn.postTime - due < Batches.WINDOW_MS) return
                 val hold = Batches.holdFor(prefs.noteTimes, sbn.postTime, now)
                 if (hold > 0) {
                     snoozeNotification(sbn.key, hold)
