@@ -3,6 +3,15 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.4.0
+
+- **App notifications:** choose for each app whether its notifications arrive right away, in batches at
+  set times, or never. Calls, alarms and music always get through. Batches need Android 8 or newer.
+- **Notification history:** search what arrived, even after you swiped it away. Off until you turn it
+  on, and stored only on your phone.
+- **App permissions:** see which apps may use your camera, location, messages and more, and which of
+  these are worth a look.
+
 ## 1.3.0
 
 - **Activity log:** choose apps and see which sites they contact, how much data they use and what was

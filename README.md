@@ -22,6 +22,8 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Sites:** block a whole site and its subdomains, in every app.
 - **Rules:** group apps and sites into rules, and turn on one or several at a time.
 - **Activity log:** see which sites the apps you choose contact, how much data they use and what was blocked. It stays on your phone.
+- **App notifications:** let apps notify you right away, in batches at set times, or never, and search what arrived.
+- **App permissions:** see which apps may use your camera, location or messages, and what is worth a look.
 - **App lock:** protect Dalt and its tile with a password or fingerprint.
 - **Quick Settings tile:** turn blocking on or off next to Wi-Fi and brightness. Hold the tile to switch single rules.
 
@@ -79,7 +81,7 @@ e377fd5cbbc2776b39651b0630452794903c948ed60910f96a559f3d6f212f55
 - Apps that use their own encrypted DNS can get around site blocking. App blocking isn't affected.
 - While sites are blocked, lookups for other sites go to your network's DNS server unencrypted.
 - If Android's **Private DNS** is set to a fixed provider, sites aren't blocked and the Sites tab says so.
-- Blocked apps may still receive push notifications, which arrive through Google Play Services.
+- Blocked apps may still receive push notifications, which arrive through Google Play Services. App notifications can hold them back or remove them.
 - While apps and sites are blocked at the same time, Dalt handles all traffic on the phone. This uses some extra
   battery, and finding devices on your local network, such as for casting, may not work.
 
