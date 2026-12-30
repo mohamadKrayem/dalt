@@ -60,7 +60,7 @@ class NoteStore private constructor(context: Context) : SQLiteOpenHelper(context
 
     /** Remembers that the notification [source] is held back until [due]. */
     fun hold(source: String, due: Long) = change {
-        delete("held", "due < ?", arrayOf(System.currentTimeMillis().toString()))
+        delete("held", "due < ?", arrayOf((System.currentTimeMillis() - LogStore.DAY_MS).toString()))
         replace("held", null, ContentValues().apply { put("source", source); put("due", due) })
     }
 

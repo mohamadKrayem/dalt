@@ -83,6 +83,9 @@ class NoteService : NotificationListenerService() {
             Delivery.NEVER -> cancelNotification(sbn.key)
             Delivery.BATCH -> if (Build.VERSION.SDK_INT >= 26) {
                 val now = System.currentTimeMillis()
+                // It has waited until the time it was given, even if the set times have changed since.
+                val due = NoteStore.get(this).held()[sbn.key]
+                if (due != null && due <= now && sbn.postTime < due) return
                 val hold = Batches.holdFor(prefs.noteTimes, sbn.postTime, now)
                 if (hold > 0) {
                     snoozeNotification(sbn.key, hold)
@@ -125,7 +128,7 @@ class NoteService : NotificationListenerService() {
             val service = instance ?: return emptyList()
             val due = NoteStore.get(context).held()
             return runCatching { service.snoozedNotifications }.getOrNull().orEmpty()
-                .filter { it.key in due && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+                .filter { (due[it.key] ?: 0) > System.currentTimeMillis() && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
                 .map { noteOf(it, Delivery.BATCH, due.getValue(it.key)) }.sortedWith(compareBy<Note> { it.due }.thenByDescending { it.time })
         }
 
