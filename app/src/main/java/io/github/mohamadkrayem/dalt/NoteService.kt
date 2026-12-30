@@ -82,8 +82,12 @@ class NoteService : NotificationListenerService() {
             Delivery.NOW -> Unit
             Delivery.NEVER -> cancelNotification(sbn.key)
             Delivery.BATCH -> if (Build.VERSION.SDK_INT >= 26) {
-                val hold = Batches.holdFor(prefs.noteTimes, sbn.postTime, System.currentTimeMillis())
-                if (hold > 0) snoozeNotification(sbn.key, hold)
+                val now = System.currentTimeMillis()
+                val hold = Batches.holdFor(prefs.noteTimes, sbn.postTime, now)
+                if (hold > 0) {
+                    snoozeNotification(sbn.key, hold)
+                    NoteStore.get(this).hold(sbn.key, now + hold)
+                }
             }
         }
     }
@@ -115,21 +119,22 @@ class NoteService : NotificationListenerService() {
             else if (running == null && allowed(context)) requestRebind(component(context))
         }
 
-        /** What Android is holding back for the apps whose notifications come in batches. */
+        /** What Android is holding back because of Dalt, the next to arrive first. */
         fun held(context: Context): List<Note> {
             if (Build.VERSION.SDK_INT < 26) return emptyList()
-            val batched = Prefs(context).noteBatched
-            return runCatching { instance?.snoozedNotifications }.getOrNull().orEmpty()
-                .filter { it.packageName in batched && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
-                .map { noteOf(it, Delivery.BATCH) }.sortedByDescending { it.time }
+            val service = instance ?: return emptyList()
+            val due = NoteStore.get(context).held()
+            return runCatching { service.snoozedNotifications }.getOrNull().orEmpty()
+                .filter { it.key in due && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+                .map { noteOf(it, Delivery.BATCH, due.getValue(it.key)) }.sortedWith(compareBy<Note> { it.due }.thenByDescending { it.time })
         }
 
-        private fun noteOf(sbn: StatusBarNotification, delivery: Delivery): Note {
+        private fun noteOf(sbn: StatusBarNotification, delivery: Delivery, due: Long = 0): Note {
             val extras = sbn.notification.extras
             fun text(vararg keys: String) = keys.firstNotNullOfOrNull { extras.getCharSequence(it)?.toString()?.trim()?.ifEmpty { null } }.orEmpty().take(MAX_TEXT)
             return Note(
                 sbn.packageName, sbn.postTime, text(Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG),
-                text(Notification.EXTRA_BIG_TEXT, Notification.EXTRA_TEXT), delivery,
+                text(Notification.EXTRA_BIG_TEXT, Notification.EXTRA_TEXT), delivery, due = due,
             )
         }
     }

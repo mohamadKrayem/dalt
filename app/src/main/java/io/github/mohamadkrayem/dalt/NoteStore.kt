@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import java.util.concurrent.Executors
 
 /** One notification, and what Dalt did with it. */
-class Note(val app: String, val time: Long, val title: String, val text: String, val delivery: Delivery, val id: Long = 0)
+class Note(val app: String, val time: Long, val title: String, val text: String, val delivery: Delivery, val id: Long = 0, val due: Long = 0)
 
 /** The history of notifications, in the app's private storage. Changes run one after the other on [writer]. */
 class NoteStore private constructor(context: Context) : SQLiteOpenHelper(context, "notes.db", null, 1) {
@@ -33,6 +33,8 @@ class NoteStore private constructor(context: Context) : SQLiteOpenHelper(context
             """CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT NOT NULL, time INTEGER NOT NULL,
             title TEXT NOT NULL, text TEXT NOT NULL, delivery TEXT NOT NULL, source TEXT NOT NULL)"""
         )
+        // When Android will show the notifications that Dalt held back. Their contents aren't in here.
+        db.execSQL("CREATE TABLE held (source TEXT PRIMARY KEY, due INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX by_time ON notes (time)")
         db.execSQL("CREATE INDEX by_source ON notes (source)")
     }
@@ -54,6 +56,17 @@ class NoteStore private constructor(context: Context) : SQLiteOpenHelper(context
             put("source", source)
         })
         removeOld()
+    }
+
+    /** Remembers that the notification [source] is held back until [due]. */
+    fun hold(source: String, due: Long) = change {
+        delete("held", "due < ?", arrayOf(System.currentTimeMillis().toString()))
+        replace("held", null, ContentValues().apply { put("source", source); put("due", due) })
+    }
+
+    /** The held notifications and when each arrives. */
+    fun held(): Map<String, Long> = readableDatabase.rawQuery("SELECT source, due FROM held", null).use { c ->
+        HashMap<String, Long>().apply { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) }
     }
 
     fun cleanUpSoon() = change { removeOld() }

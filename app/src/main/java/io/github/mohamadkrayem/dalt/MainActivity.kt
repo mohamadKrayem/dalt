@@ -51,6 +51,8 @@ class MainActivity : DaltActivity() {
         private set
     var noteHistory by mutableStateOf(false)
         private set
+    var notesActive by mutableStateOf(false)
+        private set
     var noteUnsaved by mutableStateOf(emptySet<String>())
         private set
     var noteDays by mutableIntStateOf(7)
@@ -113,6 +115,7 @@ class MainActivity : DaltActivity() {
         noteNever = prefs.noteNever
         noteTimes = prefs.noteTimes
         noteHistory = prefs.noteHistory
+        notesActive = prefs.notesActive
         noteUnsaved = prefs.noteUnsaved
         noteDays = prefs.noteDays
     }

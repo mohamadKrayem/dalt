@@ -161,6 +161,11 @@ private fun Times(ui: MainActivity) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (time in ui.noteTimes.sorted()) InputChip(
             true, { ui.changeTimes(ui.noteTimes - time) }, { Text(clock(time)) }, enabled = ui.noteTimes.size > 1,
+            colors = InputChipDefaults.inputChipColors(
+                selectedContainerColor = MaterialTheme.colorScheme.surface, selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                selectedTrailingIconColor = MaterialTheme.colorScheme.onSurface, disabledSelectedContainerColor = MaterialTheme.colorScheme.surface,
+                disabledLabelColor = MaterialTheme.colorScheme.onSurface,
+            ),
             trailingIcon = if (ui.noteTimes.size > 1) ({ Icon(R.drawable.ic_close, Modifier.size(18.dp), label = R.string.remove) }) else null,
         )
         AssistChip({ adding = true }, { Text(stringResource(R.string.add_time)) })
@@ -195,16 +200,17 @@ private fun ColumnScope.WaitingTab(ui: MainActivity, onOpen: (Note) -> Unit) {
         }
     }
     val notes = held ?: return
-    if (notes.isEmpty()) return Empty(R.string.nothing_waiting)
-    val next = Batches.next(ui.noteTimes, System.currentTimeMillis())
+    if (notes.isEmpty()) return Empty(if (ui.notesActive) R.string.nothing_waiting else R.string.waiting_unknown)
     LazyColumn(Modifier.weight(1f)) {
-        item {
-            Text(
-                pluralStringResource(R.plurals.waiting_until, notes.size, notes.size, DateFormat.getTimeFormat(LocalContext.current).format(next)),
-                Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleMedium,
-            )
+        for ((due, group) in notes.groupBy { it.due }) {
+            item {
+                Text(
+                    pluralStringResource(R.plurals.waiting_until, group.size, group.size, DateFormat.getTimeFormat(LocalContext.current).format(due)),
+                    Modifier.padding(horizontal = 20.dp, vertical = 12.dp), style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            items(group) { NoteRow(ui, it, showDelivery = false) { onOpen(it) } }
         }
-        items(notes) { NoteRow(ui, it, showDelivery = false) { onOpen(it) } }
     }
 }
 
@@ -230,7 +236,7 @@ private fun ColumnScope.HistoryTab(ui: MainActivity, onOpen: (Note) -> Unit) {
                 if (ui.noteHistory || apps.isNotEmpty()) {
                     Text(stringResource(R.string.keep_for), Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (days in listOf(1, 7, 30)) FilterChip(ui.noteDays == days, { ui.keepNotesFor(days) }, { Text(pluralStringResource(R.plurals.days, days, days)) })
+                        for (days in listOf(1, 7, 30)) FilterChip(ui.noteDays == days, { ui.keepNotesFor(days) }, { Text(pluralStringResource(R.plurals.days, days, days)) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
                     }
                 }
             }
