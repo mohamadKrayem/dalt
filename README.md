@@ -23,7 +23,6 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Rules:** group apps and sites into rules, and turn on one or several at a time.
 - **Schedules:** let a rule apply only on certain days and hours, or pause it for a while.
 - **Activity log:** see which sites the apps you choose contact, how much data they use and what was blocked. It stays on your phone.
-- **App notifications:** let apps notify you right away, in batches at set times, or never, and search what arrived.
 - **App permissions:** see which apps may use your camera, location or messages, and what is worth a look.
 - **App lock:** protect Dalt and its tile with a password or fingerprint.
 - **Quick Settings tile:** turn blocking on or off next to Wi-Fi and brightness. Hold the tile to switch single rules.

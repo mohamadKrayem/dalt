@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.5.1
+
+- **Installs from a browser again:** Google Play Protect blocks downloaded apps that can ask for
+  notification access, as versions 1.4.0 and 1.5.0 could.
+- **App notifications removed:** this feature needed that access. All notifications arrive as usual
+  again. Dalt deletes the saved notification history and your choices for this feature.
+
 ## 1.5.0
 
 - **Schedules:** let a rule apply only on the days and hours you choose, also past midnight.

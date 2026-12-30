@@ -14,7 +14,6 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -37,27 +36,6 @@ class MainActivity : DaltActivity() {
         private set
     var accepted by mutableStateOf(emptySet<String>())
         private set
-
-    // Sorting notifications; see the same names in [Prefs].
-    var noteAccess by mutableStateOf(false)
-        private set
-    var noteSorting by mutableStateOf(false)
-        private set
-    var noteBatched by mutableStateOf(emptySet<String>())
-        private set
-    var noteNever by mutableStateOf(emptySet<String>())
-        private set
-    var noteTimes by mutableStateOf(emptySet<Int>())
-        private set
-    var noteHistory by mutableStateOf(false)
-        private set
-    var notesActive by mutableStateOf(false)
-        private set
-    var noteUnsaved by mutableStateOf(emptySet<String>())
-        private set
-    var noteDays by mutableIntStateOf(7)
-        private set
-    val noteStore by lazy { NoteStore.get(this) }
 
     val logStore by lazy { LogStore.get(this) }
 
@@ -101,23 +79,9 @@ class MainActivity : DaltActivity() {
         loadApps()
     }
 
-    override fun onResume() {
-        super.onResume()
-        noteAccess = NoteService.allowed(this)
-        if (noteAccess) NoteService.sync(this) // It may have been allowed just now.
-    }
-
     override fun readPrefs() {
         super.readPrefs()
         accepted = prefs.accepted
-        noteSorting = prefs.noteSorting
-        noteBatched = prefs.noteBatched
-        noteNever = prefs.noteNever
-        noteTimes = prefs.noteTimes
-        noteHistory = prefs.noteHistory
-        notesActive = prefs.notesActive
-        noteUnsaved = prefs.noteUnsaved
-        noteDays = prefs.noteDays
     }
 
     /** The tile sends the user here when VPN permission is missing, the notification to see what was blocked. */
@@ -227,45 +191,6 @@ class MainActivity : DaltActivity() {
     })
 
     private fun appInfo(app: String) = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app, null))
-    fun openAppInfo() = openSettings(appInfo(packageName))
-
-    // ---- Notifications ----
-
-    fun allowNotes() = openSettings(
-        if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, NoteService.component(this).flattenToString())
-        else Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-    )
-
-    fun delivery(app: String) = when (app) {
-        in noteNever -> Delivery.NEVER
-        in noteBatched -> Delivery.BATCH
-        else -> Delivery.NOW
-    }
-
-    /** The first choice for an app also turns sorting on. */
-    fun deliver(app: String, delivery: Delivery) = changeNotes {
-        val first = prefs.noteBatched.isEmpty() && prefs.noteNever.isEmpty()
-        prefs.noteBatched = if (delivery == Delivery.BATCH) prefs.noteBatched + app else prefs.noteBatched - app
-        prefs.noteNever = if (delivery == Delivery.NEVER) prefs.noteNever + app else prefs.noteNever - app
-        if (first && delivery != Delivery.NOW) prefs.noteSorting = true
-    }
-
-    fun switchSorting(on: Boolean) = changeNotes { prefs.noteSorting = on }
-    fun switchHistory(on: Boolean) = changeNotes { prefs.noteHistory = on }
-    fun changeTimes(times: Set<Int>) = changeNotes { prefs.noteTimes = times }
-    fun saveNotesOf(app: String, on: Boolean) = changeNotes { prefs.noteUnsaved = if (on) prefs.noteUnsaved - app else prefs.noteUnsaved + app }
-
-    fun keepNotesFor(days: Int) {
-        changeNotes { prefs.noteDays = days }
-        noteStore.cleanUpSoon()
-    }
-
-    private fun changeNotes(change: () -> Unit) {
-        change()
-        readPrefs()
-        NoteService.sync(this)
-    }
 
     fun openApp(app: String) {
         openSettings(packageManager.getLaunchIntentForPackage(app) ?: appInfo(app))

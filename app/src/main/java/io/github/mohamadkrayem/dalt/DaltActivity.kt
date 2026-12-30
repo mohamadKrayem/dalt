@@ -107,6 +107,7 @@ abstract class DaltActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        prefs.forgetNotifications()
         monitor = NetworkMonitor(this, Handler(mainLooper)) { connection = it }
         setupOpen = savedInstanceState?.getBoolean("setupOpen") ?: false
         waiting = savedInstanceState?.getString("waiting")?.let(Waiting::valueOf)

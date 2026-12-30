@@ -283,23 +283,4 @@ class CoreTest {
         assertEquals(emptyList<Access>(), found(app("Torchwood News", Access.CONTACTS)))
         assertEquals(listOf(Access.SMS), found(app("Chat", Access.SMS, Access.SCREEN), setOf(Checkup.key("a.b", Access.SCREEN))))
     }
-
-    @Test fun holdsNotificationsUntilTheNextBatch() {
-        fun at(day: Int, hour: Int, minute: Int = 0) = java.util.GregorianCalendar(2026, 5, day, hour, minute).timeInMillis
-        val times = setOf(19 * 60, 13 * 60)
-        val hour = 3600_000L
-        assertEquals(at(9, 19), Batches.last(times, at(10, 8)))
-        assertEquals(at(10, 13), Batches.next(times, at(10, 8)))
-        assertEquals(at(11, 13), Batches.next(times, at(10, 19)))
-        assertEquals(5 * hour, Batches.holdFor(times, at(10, 8), at(10, 8)))
-        assertEquals(17 * hour, Batches.holdFor(times, at(10, 20), at(10, 20)))
-        // Delivered now, and not held again, even a while later.
-        assertEquals(0, Batches.holdFor(times, at(10, 8), at(10, 13)))
-        assertEquals(0, Batches.holdFor(times, at(10, 8), at(10, 14)))
-        assertEquals(0, Batches.holdFor(times, at(10, 13) + 300, at(10, 14)))
-        // New ones right after a delivery still belong to it, later ones don't.
-        assertEquals(0, Batches.holdFor(times, at(10, 13, 2), at(10, 13, 2)))
-        assertEquals(5 * hour, Batches.holdFor(times, at(10, 14), at(10, 14)))
-        assertEquals(24 * hour, Batches.holdFor(setOf(0), at(10, 0) + 6 * 60_000, at(10, 0) + 6 * 60_000) + 6 * 60_000)
-    }
 }

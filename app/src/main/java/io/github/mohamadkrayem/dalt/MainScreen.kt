@@ -57,7 +57,7 @@ fun DaltTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-private enum class Tool { ACTIVITY, NOTES, CHECKUP }
+private enum class Tool { ACTIVITY, CHECKUP }
 
 @Composable
 fun MainScreen(ui: MainActivity) {
@@ -78,7 +78,6 @@ fun MainScreen(ui: MainActivity) {
     val rule = ui.rules.find { it.id == editing }
 
     if (tool == Tool.ACTIVITY) ActivityScreen(ui, tab, onTab = { tab = it }, onClose = { tool = null })
-    else if (tool == Tool.NOTES) NotesScreen(ui, onClose = { tool = null })
     else if (tool == Tool.CHECKUP) CheckupScreen(ui, onClose = { tool = null })
     else if (rule == null) Home(ui, onLock = { lockOpen = true }, onTool = { tool = it; tab = TAB_ALL }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
     else RuleEditor(
@@ -182,15 +181,6 @@ private fun ToolsCard(ui: MainActivity, onOpen: (Tool) -> Unit) = Surface(
             R.drawable.ic_activity, stringResource(R.string.activity), active = ui.logging,
             if (ui.logging) pluralStringResource(R.plurals.apps_logged, ui.logApps.size, ui.logApps.size) else stringResource(R.string.logging_off),
         ) { onOpen(Tool.ACTIVITY) }
-        val sorted = if (ui.noteAccess && ui.noteSorting) ui.noteBatched.size + ui.noteNever.size else 0
-        ToolRow(
-            R.drawable.ic_bell, stringResource(R.string.notes), active = sorted > 0 || ui.noteAccess && ui.noteHistory,
-            when {
-                sorted > 0 -> pluralStringResource(R.plurals.apps_sorted, sorted, sorted)
-                ui.noteAccess && ui.noteHistory -> stringResource(R.string.history_on)
-                else -> stringResource(R.string.notes_off)
-            },
-        ) { onOpen(Tool.NOTES) }
         val found = ui.accesses?.sumOf { Checkup.findings(it, ui.accepted).size }
         ToolRow(
             R.drawable.ic_eye, stringResource(R.string.checkup), active = (found ?: 0) > 0,
