@@ -63,7 +63,7 @@ private fun ColumnScope.AskAccess(ui: MainActivity) = Column(Modifier.weight(1f)
 }
 
 @Composable
-private fun SwitchCard(title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit, more: @Composable ColumnScope.() -> Unit = {}) = Surface(
+fun SwitchCard(title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit, more: @Composable ColumnScope.() -> Unit = {}) = Surface(
     shape = RoundedCornerShape(24.dp),
     color = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -184,8 +184,7 @@ private fun Times(ui: MainActivity) {
 
 @Composable
 private fun clock(minutes: Int): String {
-    val calendar = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, minutes / 60); set(java.util.Calendar.MINUTE, minutes % 60) }
-    return DateFormat.getTimeFormat(LocalContext.current).format(calendar.time)
+    return ScheduleText.clock(LocalContext.current, minutes)
 }
 
 // ---- Waiting ----

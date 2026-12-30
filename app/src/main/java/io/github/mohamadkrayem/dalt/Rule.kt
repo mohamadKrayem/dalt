@@ -13,6 +13,9 @@ data class Rule(
     /** Package names of the apps blocked on mobile data. */
     val mobile: Set<String> = emptySet(),
     val sites: Set<String> = emptySet(),
+    /** When it applies; null means always. */
+    val schedule: Schedule? = null,
+    val pause: Pause? = null,
 ) {
     val apps get() = wifi + mobile
     val isEmpty get() = apps.isEmpty() && sites.isEmpty()
@@ -32,13 +35,22 @@ data class Rule(
             JSONObject()
                 .put("id", it.id).put("name", it.name).put("on", it.on)
                 .put("wifi", JSONArray(it.wifi)).put("mobile", JSONArray(it.mobile)).put("sites", JSONArray(it.sites))
+                .apply {
+                    it.schedule?.let { s -> put("days", JSONArray(s.days)).put("start", s.start).put("end", s.end) }
+                    it.pause?.let { p -> put("pausedFrom", p.from).put("pausedUntil", p.until) }
+                }
         }).toString()
 
         fun fromJson(text: String): List<Rule> = JSONArray(text).let { list ->
             List(list.length()) { i ->
                 val o = list.getJSONObject(i)
                 fun set(key: String) = o.getJSONArray(key).let { a -> List(a.length()) { a.getString(it) }.toSet() }
-                Rule(o.getInt("id"), o.getString("name"), o.getBoolean("on"), set("wifi"), set("mobile"), set("sites"))
+                Rule(
+                    o.getInt("id"), o.getString("name"), o.getBoolean("on"), set("wifi"), set("mobile"), set("sites"),
+                    // Neither exists before version 1.5.
+                    o.optJSONArray("days")?.let { d -> Schedule(List(d.length()) { d.getInt(it) }.toSet(), o.getInt("start"), o.getInt("end")) },
+                    if (o.has("pausedUntil")) Pause(o.getLong("pausedFrom"), o.getLong("pausedUntil")) else null,
+                )
             }
         }
     }

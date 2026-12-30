@@ -35,7 +35,7 @@ private fun Panel(ui: PanelActivity) {
         StatusCard(ui)
         LazyColumn(Modifier.weight(1f, fill = false)) {
             items(ui.rules, key = { it.id }) { rule ->
-                RuleCard(rule, applied = ui.enabled, onSwitch = { ui.switchRule(rule, it) })
+                RuleCard(ui, rule)
             }
         }
         TextButton(

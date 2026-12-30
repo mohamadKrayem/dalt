@@ -1,20 +1,24 @@
 package io.github.mohamadkrayem.dalt
 
 import androidx.activity.compose.BackHandler
+import android.text.format.DateFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -59,8 +63,13 @@ fun RuleEditor(ui: MainActivity, rule: Rule, onClose: () -> Unit) {
             PrimaryTabRow(tab) {
                 Tab(tab == 0, { tab = 0 }, text = { Text(stringResource(R.string.tab_apps, rule.apps.size)) })
                 Tab(tab == 1, { tab = 1 }, text = { Text(stringResource(R.string.tab_sites, rule.sites.size)) })
+                Tab(tab == 2, { tab = 2 }, text = { Text(stringResource(R.string.tab_schedule)) })
             }
-            if (tab == 0) AppsTab(ui.apps, rule, ui::changeRule) else SitesTab(ui.connection.privateDns, rule, ui::changeRule)
+            when (tab) {
+                0 -> AppsTab(ui.apps, rule, ui::changeRule)
+                1 -> SitesTab(ui.connection.privateDns, rule, ui::changeRule)
+                else -> ScheduleTab(rule, ui::changeRule)
+            }
         }
     }
     if (deleting) AlertDialog(
@@ -222,5 +231,67 @@ private fun ColumnScope.SitesTab(privateDns: String?, rule: Rule, onChange: (Rul
                 IconButton({ onChange(rule.copy(sites = rule.sites - domain)) }, Modifier.semantics { contentDescription = label }) { Icon(R.drawable.ic_close) }
             }
         }
+    }
+}
+
+// ---- Schedule ----
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.ScheduleTab(rule: Rule, onChange: (Rule) -> Unit) {
+    val context = LocalContext.current
+    val schedule = rule.schedule
+    val small = MaterialTheme.typography.bodyMedium
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 24.dp)) {
+        SwitchCard(
+            stringResource(R.string.use_schedule), stringResource(if (schedule == null) R.string.schedule_off else R.string.schedule_on), schedule != null,
+            { onChange(rule.copy(schedule = if (it) Schedule.DEFAULT else null)) },
+        )
+        if (schedule == null) return@Column
+        fun change(new: Schedule) = onChange(rule.copy(schedule = new))
+        Column(Modifier.padding(horizontal = 24.dp)) {
+            Text(stringResource(R.string.days), Modifier.padding(top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (day in ScheduleText.week()) {
+                    val chosen = day in schedule.days
+                    val name = ScheduleText.longDay(day)
+                    // One day has to stay.
+                    FilterChip(chosen, { if (!chosen || schedule.days.size > 1) change(schedule.copy(days = if (chosen) schedule.days - day else schedule.days + day)) }, {
+                        Text(ScheduleText.shortDay(day), Modifier.semantics { contentDescription = name })
+                    })
+                }
+            }
+            Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TimeButton(R.string.from, schedule.start) { change(schedule.copy(start = it)) }
+                TimeButton(R.string.until, schedule.end) { change(schedule.copy(end = it)) }
+            }
+            Text(ScheduleText.summary(context, schedule), Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyLarge)
+            if (schedule.endsNextDay) Text(stringResource(R.string.ends_next_day), style = small, color = quiet)
+            Text(stringResource(R.string.schedule_help), Modifier.padding(top = 12.dp), style = small, color = quiet)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RowScope.TimeButton(label: Int, minutes: Int, onChange: (Int) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    OutlinedButton({ open = true }, Modifier.weight(1f), shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(12.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(ScheduleText.clock(context, minutes), style = MaterialTheme.typography.titleLarge)
+        }
+    }
+    if (open) {
+        val state = rememberTimePickerState(minutes / 60, minutes % 60, DateFormat.is24HourFormat(context))
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(label)) },
+            text = { TimeInput(state) },
+            confirmButton = { TextButton({ open = false; onChange(state.hour * 60 + state.minute) }) { Text(stringResource(R.string.done)) } },
+            dismissButton = { TextButton({ open = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

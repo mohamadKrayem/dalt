@@ -52,6 +52,65 @@ class CoreTest {
         assertEquals(emptyList<Rule>(), Rule.fromJson(Rule.toJson(emptyList())))
     }
 
+    /** A moment in the week of Monday, 4 January 2027. */
+    private fun day(day: Int, hour: Int, minute: Int = 0) = java.util.Calendar.getInstance().apply { clear(); set(2027, 0, 3 + day, hour, minute) }.timeInMillis
+
+    @Test fun followsSchedules() {
+        val work = Rule(1, schedule = Schedule.DEFAULT) // Monday to Friday, 9 to 17
+        assertFalse(work.appliesAt(day(1, 8, 59)))
+        assertTrue(work.appliesAt(day(1, 9)))
+        assertFalse(work.appliesAt(day(1, 17)))
+        assertFalse(work.appliesAt(day(6, 12)))
+        assertEquals(day(1, 17), work.nextChange(day(1, 9)))
+        assertEquals(day(8, 9), work.nextChange(day(5, 17)))
+        assertNull(work.copy(on = false).nextChange(day(1, 9)))
+        assertFalse(work.copy(on = false).appliesAt(day(1, 9)))
+        assertNull(Rule(1).nextChange(day(1, 9)))
+
+        // Friday night lasts until Saturday morning.
+        val night = Rule(2, schedule = Schedule(setOf(java.util.Calendar.FRIDAY), 23 * 60, 7 * 60))
+        assertFalse(night.appliesAt(day(5, 6)))
+        assertTrue(night.appliesAt(day(5, 23)))
+        assertTrue(night.appliesAt(day(6, 6, 59)))
+        assertFalse(night.appliesAt(day(6, 7)))
+        assertFalse(night.appliesAt(day(6, 23)))
+        assertEquals(day(6, 7), night.nextChange(day(5, 23)))
+        assertEquals(day(12, 23), night.nextChange(day(6, 7)))
+
+        // The same time twice means a whole day, and every day together means always.
+        val always = Rule(3, schedule = Schedule(Schedule.EVERY_DAY, 600, 600))
+        assertTrue((0..23).all { always.appliesAt(day(3, it)) })
+        assertNull(always.nextChange(day(3, 10)))
+        assertEquals(work, listOf(night, work).nextToStart(day(1, 8)))
+    }
+
+    @Test fun followsSchedulesAcrossSummerTime() {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Berlin"))
+            // On Sunday, 28 March 2027, the clock jumps from 2:00 to 3:00.
+            val night = Rule(1, schedule = Schedule(Schedule.EVERY_DAY, 23 * 60, 7 * 60))
+            assertEquals(day(83, 23) + 7 * 3_600_000L, night.nextChange(day(83, 23)))
+            assertTrue(night.appliesAt(day(84, 6, 59)))
+            assertFalse(night.appliesAt(day(84, 7)))
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
+    }
+
+    @Test fun pausesRules() {
+        val now = day(1, 16, 30)
+        val rule = Rule(1, pause = Pause(now, now + 900_000))
+        assertFalse(rule.appliesAt(now))
+        assertEquals(now + 900_000, rule.nextChange(now))
+        assertTrue(rule.appliesAt(now + 900_000))
+        assertTrue(rule.appliesAt(now - 1)) // Setting the clock back doesn't make it longer.
+        // A pause until 17:30 of a rule that ends at 17:00 lasts until the next morning.
+        val work = Rule(2, schedule = Schedule.DEFAULT, pause = Pause(now, now + 3_600_000))
+        assertEquals(day(2, 9), work.nextChange(now))
+        assertEquals(listOf(rule, work), Rule.fromJson(Rule.toJson(listOf(rule, work))))
+    }
+
     @Test fun checksPasswords() {
         val stored = Passwords.hash("ليل 1234")
         assertTrue(Passwords.matches("ليل 1234", stored))

@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
@@ -28,6 +29,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.concurrent.thread
@@ -41,6 +43,10 @@ abstract class DaltActivity : ComponentActivity() {
         private set
     var rules by mutableStateOf(emptyList<Rule>())
         private set
+    /** The time by which screens show what applies. Moves on with every minute and every change of a rule. */
+    var now by mutableLongStateOf(System.currentTimeMillis())
+        private set
+    private val clock = Handler(Looper.getMainLooper())
     var connection by mutableStateOf(Connection())
         private set
 
@@ -120,6 +126,7 @@ abstract class DaltActivity : ComponentActivity() {
         BlockVpnService.resume(this)
         prefs.addListener(prefsListener)
         readPrefs()
+        tick()
         monitor.start()
     }
 
@@ -143,10 +150,18 @@ abstract class DaltActivity : ComponentActivity() {
 
     override fun onStop() {
         closeFingerprint()
+        clock.removeCallbacksAndMessages(null)
         monitor.stop()
         prefs.removeListener(prefsListener)
         Lock.left(delayed = prefs.lockDelayed, rotating = isChangingConfigurations)
         super.onStop()
+    }
+
+    private fun tick() {
+        now = System.currentTimeMillis()
+        clock.removeCallbacksAndMessages(null)
+        val next = (rules.mapNotNull { it.nextChange(now) } + (now / 60_000 + 1) * 60_000).min()
+        clock.postDelayed(::tick, next - now)
     }
 
     protected open fun readPrefs() {
@@ -168,10 +183,18 @@ abstract class DaltActivity : ComponentActivity() {
     protected fun saveRules(changed: List<Rule>) {
         prefs.rules = changed
         readPrefs()
+        tick()
         if (prefs.active) BlockVpnService.sync(this)
     }
 
-    fun switchRule(rule: Rule, on: Boolean) = saveRules(rules.map { if (it.id == rule.id) it.copy(on = on) else it })
+    fun switchRule(rule: Rule, on: Boolean) = saveRules(rules.map { if (it.id == rule.id) it.copy(on = on, pause = null) else it })
+
+    /** Lets the rule take a break, or ends it if [minutes] is null. */
+    fun pauseRule(rule: Rule, minutes: Int?) {
+        val from = System.currentTimeMillis()
+        val pause = minutes?.let { Pause(from, from + it * 60_000L) }
+        saveRules(rules.map { if (it.id == rule.id) it.copy(pause = pause) else it })
+    }
 
     fun switchBlocking(on: Boolean) {
         when {

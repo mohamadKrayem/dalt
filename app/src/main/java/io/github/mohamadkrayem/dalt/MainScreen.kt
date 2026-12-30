@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -124,7 +123,7 @@ private fun Home(ui: MainActivity, onLock: () -> Unit, onTool: (Tool) -> Unit, o
             item { StatusCard(ui) }
             item { ToolsCard(ui, onTool) }
             items(ui.rules, key = { it.id }) { rule ->
-                RuleCard(rule, applied = ui.enabled, onSwitch = { ui.switchRule(rule, it) }, onClick = { onEdit(rule) })
+                RuleCard(ui, rule, onClick = { onEdit(rule) })
             }
             if (ui.rules.isEmpty()) item {
                 Text(
@@ -159,8 +158,7 @@ fun StatusCard(ui: DaltActivity) {
                 if (on) {
                     Text(stringResource(BlockVpnService.connectionName(ui.connection.type)), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        if (ui.rules.none { it.on }) stringResource(R.string.no_active_rules)
-                        else BlockVpnService.summary(LocalResources.current, Rules.combine(ui.rules), ui.connection),
+                        BlockVpnService.summary(LocalContext.current, ui.rules, ui.connection, ui.now),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
@@ -215,10 +213,11 @@ private fun ToolRow(@DrawableRes icon: Int, title: String, active: Boolean, text
         }
     }
 
-/** One rule with its switch. It looks faded unless it is being [applied]. */
+/** One rule with its switch. It looks faded unless it applies right now. */
 @Composable
-fun RuleCard(rule: Rule, applied: Boolean, onSwitch: (Boolean) -> Unit, onClick: (() -> Unit)? = null) {
-    val strength by animateFloatAsState(if (applied && rule.on) 1f else 0.6f, label = "rule")
+fun RuleCard(ui: DaltActivity, rule: Rule, onClick: (() -> Unit)? = null) {
+    val strength by animateFloatAsState(if (ui.enabled && rule.appliesAt(ui.now)) 1f else 0.6f, label = "rule")
+    val context = LocalContext.current
     val name = rule.name.ifBlank { stringResource(R.string.unnamed) }
     Surface(
         shape = RoundedCornerShape(24.dp),
@@ -232,12 +231,30 @@ fun RuleCard(rule: Rule, applied: Boolean, onSwitch: (Boolean) -> Unit, onClick:
             Column(Modifier.weight(1f).padding(end = 16.dp).alpha(strength)) {
                 Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(contents(rule), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                rule.schedule?.let { Text(ScheduleText.summary(context, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (ui.enabled) ScheduleText.next(context, rule, ui.now)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary) }
                 if (!rule.isEmpty) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     rule.apps.sorted().take(5).forEach { AppIcon(it, 28.dp) }
                     if (rule.sites.isNotEmpty()) Icon(R.drawable.ic_globe, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Switch(rule.on, onSwitch, Modifier.semantics { contentDescription = name })
+            if (ui.enabled && rule.isDueAt(ui.now)) PauseButton(name, rule.pause?.contains(ui.now) == true) { ui.pauseRule(rule, it) }
+            Switch(rule.on, { ui.switchRule(rule, it) }, Modifier.semantics { contentDescription = name })
+        }
+    }
+}
+
+/** Offers a break of some minutes, or ends it. */
+@Composable
+private fun PauseButton(name: String, paused: Boolean, onPause: (Int?) -> Unit) = Box(Modifier.padding(end = 8.dp)) {
+    var open by remember { mutableStateOf(false) }
+    val label = stringResource(if (paused) R.string.resume_rule else R.string.pause_rule, name)
+    IconButton({ if (paused) onPause(null) else open = true }, Modifier.semantics { contentDescription = label }) {
+        Icon(if (paused) R.drawable.ic_play else R.drawable.ic_pause, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    DropdownMenu(open, { open = false }) {
+        for ((text, minutes) in listOf(R.string.pause_15 to 15, R.string.pause_60 to 60)) {
+            DropdownMenuItem({ Text(stringResource(text)) }, { open = false; onPause(minutes) })
         }
     }
 }

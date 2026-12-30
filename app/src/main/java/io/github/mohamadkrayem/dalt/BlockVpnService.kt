@@ -1,5 +1,6 @@
 package io.github.mohamadkrayem.dalt
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,7 +11,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.content.res.Resources
 import android.graphics.drawable.Icon
 import android.net.VpnService
 import android.os.Build
@@ -19,6 +19,7 @@ import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import android.util.Log
+import androidx.core.content.ContextCompat
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
@@ -55,7 +56,7 @@ class BlockVpnService : VpnService() {
     private var lastStart = 0
     @Volatile private var connection = Connection()
     @Volatile private var domains = emptySet<String>()
-    /** The rules that are on, or none while the main switch is off. */
+    /** The rules that apply now, or none while the main switch is off. */
     @Volatile private var rules = emptyList<Rule>()
     private val siteNames = SiteNames()
     @Volatile private var blockedToday = 0
@@ -66,6 +67,14 @@ class BlockVpnService : VpnService() {
             worker.post(::update)
         }
     }
+
+    /** Asleep, the phone doesn't run our timer, so it is late then. An alarm limits that, and this ends it. */
+    private val clock = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            worker.post(::update)
+        }
+    }
+    private val nextChange = Runnable(::update)
 
     override fun onCreate() {
         super.onCreate()
@@ -79,6 +88,12 @@ class BlockVpnService : VpnService() {
         }
         monitor.start()
         registerReceiver(packageAdded, IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") })
+        val clockEvents = IntentFilter(Intent.ACTION_SCREEN_ON).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(RULE_CHANGES)
+        }
+        ContextCompat.registerReceiver(this, clock, clockEvents, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -115,6 +130,8 @@ class BlockVpnService : VpnService() {
     override fun onDestroy() {
         running = false
         unregisterReceiver(packageAdded)
+        unregisterReceiver(clock)
+        getSystemService(AlarmManager::class.java).cancel(changeAlarm())
         monitor.stop()
         worker.post(::closeTunnel)
         worker.looper.quitSafely()
@@ -125,7 +142,10 @@ class BlockVpnService : VpnService() {
 
     private fun update() {
         if (!prefs.active) return
-        rules = if (prefs.enabled) prefs.rules.filter { it.on } else emptyList()
+        val now = System.currentTimeMillis()
+        val all = if (prefs.enabled) prefs.rules else emptyList()
+        rules = all.appliedAt(now)
+        waitFor(all.mapNotNull { it.nextChange(now) }.minOrNull(), now)
         val blocked = Rules.combine(rules)
         domains = blocked.sites
         fun uids(names: Set<String>) = names.mapNotNull { name -> uidOf(name)?.let { name to it } }.toMap()
@@ -150,6 +170,18 @@ class BlockVpnService : VpnService() {
         }
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION, notification())
     }
+
+    /** Looks at the rules again at [time], when one of them starts or stops. */
+    private fun waitFor(time: Long?, now: Long) {
+        worker.removeCallbacks(nextChange)
+        val alarms = getSystemService(AlarmManager::class.java)
+        if (time == null) return alarms.cancel(changeAlarm())
+        worker.postDelayed(nextChange, time - now)
+        // Android may delay this one, but it also comes while the phone sleeps.
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, changeAlarm())
+    }
+
+    private fun changeAlarm() = PendingIntent.getBroadcast(this, 3, Intent(RULE_CHANGES).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
 
     /** Recovers from an unexpected relay failure. */
     private fun reopen() {
@@ -311,7 +343,7 @@ class BlockVpnService : VpnService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val logged = prefs.loggedNow.size
         val text = listOfNotNull(
-            if (prefs.enabled) summary(resources, Rules.combine(prefs.rules), connection) else null,
+            if (prefs.enabled) summary(this, prefs.rules, connection, System.currentTimeMillis()) else null,
             if (logged > 0) resources.getQuantityString(R.plurals.apps_logged, logged, logged) else null,
         ).joinToString(" · ")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
@@ -348,6 +380,7 @@ class BlockVpnService : VpnService() {
     companion object {
         private const val CHANNEL = "blocking"
         private const val NOTIFICATION = 1
+        private const val RULE_CHANGES = "io.github.mohamadkrayem.dalt.RULE_CHANGES"
 
         /** Whether the service exists. Only used on the main thread. */
         private var running = false
@@ -362,7 +395,11 @@ class BlockVpnService : VpnService() {
         }
 
         /** For example "2 apps and 1 site blocked", as it applies on [connection]. */
-        fun summary(res: Resources, blocked: Blocked, connection: Connection): String {
+        fun summary(context: Context, rules: List<Rule>, connection: Connection, now: Long): String {
+            val res = context.resources
+            val applied = rules.appliedAt(now)
+            if (applied.isEmpty()) return ScheduleText.nextRule(context, rules, now) ?: res.getString(R.string.no_active_rules)
+            val blocked = Rules.combine(applied)
             val apps = blocked.apps(connection.type).size
             val sites = if (connection.privateDns == null) blocked.sites.size else 0
             return res.getString(
