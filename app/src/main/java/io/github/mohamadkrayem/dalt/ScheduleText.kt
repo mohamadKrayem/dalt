@@ -18,6 +18,18 @@ object ScheduleText {
         Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, minutes / 60); set(Calendar.MINUTE, minutes % 60) }.time
     )
 
+    fun time(context: Context, time: Long): String = DateFormat.getTimeFormat(context).format(time)
+
+    /** For example "1 h 20 min". */
+    fun duration(context: Context, ms: Long): String {
+        val minutes = (ms / Limits.MINUTE).toInt()
+        return when {
+            minutes < 60 -> context.getString(R.string.minutes, minutes)
+            minutes % 60 == 0 -> context.getString(R.string.hours, minutes / 60)
+            else -> context.getString(R.string.hours_minutes, minutes / 60, minutes % 60)
+        }
+    }
+
     /** For example "Mon–Fri, 09:00–17:00". */
     fun summary(context: Context, schedule: Schedule): String {
         val hours = if (schedule.start == schedule.end) context.getString(R.string.for_24_hours, clock(context, schedule.start))

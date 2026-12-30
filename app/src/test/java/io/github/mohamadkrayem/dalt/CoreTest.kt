@@ -283,4 +283,39 @@ class CoreTest {
         assertEquals(emptyList<Access>(), found(app("Torchwood News", Access.CONTACTS)))
         assertEquals(listOf(Access.SMS), found(app("Chat", Access.SMS, Access.SCREEN), setOf(Checkup.key("a.b", Access.SCREEN))))
     }
+
+    @Test fun addsUpUse() {
+        val m = Limits.MINUTE
+        fun open(time: Int, app: String, name: String = "Main") = UseEvent(time * m, app, name, true)
+        fun close(time: Int, app: String, name: String = "Main") = UseEvent(time * m, app, name, false)
+        fun use(vararg events: UseEvent, from: Int = 0, to: Int = 100, several: Boolean = true) = Use.of(events.toList(), from * m, to * m, several)
+
+        assertEquals(mapOf("a" to 10 * m), use(open(5, "a"), close(15, "a")).times)
+        // Moving between two screens of one app counts once.
+        assertEquals(mapOf("a" to 20 * m), use(open(0, "a"), open(10, "a", "Other"), close(10, "a"), close(11, "a"), close(20, "a", "Other")).times)
+        // Still open now.
+        val now = use(open(90, "a"))
+        assertEquals(10 * m, now.times["a"])
+        assertEquals(setOf("a"), now.inFront)
+        // Only the part after midnight counts.
+        assertEquals(mapOf("a" to 5 * m), use(open(10, "a"), close(35, "a"), from = 30).times)
+        assertEquals(mapOf("a" to 5 * m), use(open(0, "b"), close(1, "b"), close(35, "a"), from = 30).times)
+        // The screen went off, or the phone was shut down.
+        assertEquals(mapOf("a" to 5 * m), use(open(0, "a"), UseEvent(5 * m, null, null, false), close(6, "a")).times)
+        // Side by side, both count. Older versions of Android have only one app in front.
+        assertEquals(mapOf("a" to 100 * m, "b" to 60 * m), use(open(0, "a"), open(40, "b")).times)
+        assertEquals(mapOf("a" to 40 * m, "b" to 60 * m), use(open(0, "a"), open(40, "b"), several = false).times)
+    }
+
+    @Test fun looksAtLimitsInTime() {
+        val m = Limits.MINUTE
+        assertEquals(25 * m, Limits.nextLook(30 * m, inFront = true))
+        assertEquals(5 * m, Limits.nextLook(5 * m, inFront = true))
+        assertEquals(1_000L, Limits.nextLook(3, inFront = true))
+        assertEquals(30_000L, Limits.nextLook(3, inFront = false))
+        assertNull(Limits.nextLook(0, inFront = true))
+        assertEquals(day(2, 0), Limits.midnight(day(1, 15), 1))
+        assertEquals(day(1, 0), Limits.midnight(day(1, 0)))
+        assertNotEquals(Limits.day(day(1, 23, 59)), Limits.day(day(2, 0)))
+    }
 }

@@ -60,6 +60,44 @@
     <string name="resume_rule">End the pause of %s</string>
     <string name="pause_15">Pause for 15 minutes</string>
     <string name="pause_60">Pause for 1 hour</string>
+
+    <string name="minutes">%d min</string>
+    <string name="hours">%d h</string>
+    <string name="hours_minutes">%1$d h %2$d min</string>
+
+    <string name="focus">Focus</string>
+    <string name="focus_off">Block apps for a while</string>
+    <string name="focus_until">Focus until %s</string>
+    <string name="focus_text">Choose apps below, then how long to block them. This also turns blocking on.</string>
+    <string name="focus_running">The chosen apps have no internet until then.</string>
+    <string name="focus_end">End now</string>
+    <string name="focus_none">Choose at least one app</string>
+
+    <string name="limits">Time limits</string>
+    <string name="limits_off">Limit how long you use an app each day</string>
+    <plurals name="apps_limited">
+        <item quantity="one">%d app limited</item>
+        <item quantity="other">%d apps limited</item>
+    </plurals>
+    <string name="usage_title">Limit how long you use an app</string>
+    <string name="usage_text">When an app has used up its time for the day, Dalt blocks its internet until midnight. What works offline still opens.\n\nFor this, Dalt needs Android\u2019s \u201cUsage access\u201d. It shows Dalt which apps you open and for how long. This stays on your phone. Tap Dalt in the list, then allow it.</string>
+    <string name="usage_restricted">Does Android say that this setting is restricted? Open Dalt\u2019s app info, tap the three dots at the top, and choose \u201cAllow restricted settings\u201d. The dots appear only after you tried once.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="open_app_info">Open app info</string>
+    <string name="limits_help">Only the time while an app is on the screen counts.</string>
+    <string name="limits_blocking_off">Blocking is off, so no limit applies.</string>
+    <string name="turn_on">Turn on blocking</string>
+    <string name="used_today">%s today</string>
+    <string name="used_of_limit">%1$s of %2$s today</string>
+    <string name="used_up">Blocked until midnight</string>
+    <string name="used_text">%1$s today, %2$s in the last 7 days</string>
+    <string name="limit_per_day">Limit per day</string>
+    <string name="no_limit">No limit</string>
+    <string name="add_minutes">5 more minutes today</string>
+    <string name="limit_soon">%s: less than 5 minutes left</string>
+    <string name="limit_soon_text">After that, it is blocked until midnight.</string>
+    <string name="limit_reached">%s: time is up</string>
+    <string name="limit_reached_text">Blocked until midnight. Tap to change this.</string>
     <string name="search">Search apps</string>
     <string name="clear">Clear</string>
     <string name="filter_blocked">Blocked</string>

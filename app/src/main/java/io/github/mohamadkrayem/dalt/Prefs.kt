@@ -3,6 +3,7 @@ package io.github.mohamadkrayem.dalt
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import org.json.JSONObject
 
 /** The app's whole persistent state. */
 class Prefs(private val context: Context) {
@@ -83,6 +84,38 @@ class Prefs(private val context: Context) {
 
     /** Whether the service has anything to do. */
     val active get() = enabled || loggedNow.isNotEmpty()
+
+    /** The apps that the focus timer blocks, and when it runs. */
+    var focusApps: Set<String>
+        get() = prefs.getStringSet("focusApps", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("focusApps", value) }
+    var focus: Pause?
+        get() = prefs.getLong("focusUntil", 0).takeIf { it > 0 }?.let { Pause(prefs.getLong("focusFrom", 0), it) }
+        set(value) = prefs.edit { putLong("focusFrom", value?.from ?: 0); putLong("focusUntil", value?.until ?: 0) }
+
+    /** Minutes per day for each app with a time limit. */
+    var limits: Map<String, Int>
+        get() = readMinutes("limits")
+        set(value) = prefs.edit { putString("limits", JSONObject(value).toString()) }
+
+    /** Minutes that the user added to a limit on [day]. */
+    fun extraMinutes(day: String): Map<String, Int> = if (prefs.getString("extraOn", null) == day) readMinutes("extra") else emptyMap()
+    fun setExtraMinutes(day: String, extra: Map<String, Int>) = prefs.edit { putString("extraOn", day); putString("extra", JSONObject(extra).toString()) }
+
+    /** Which apps have used up their time on [day]. Written by [BlockVpnService]. */
+    fun setUsedUp(day: String, apps: Set<String>) {
+        if (prefs.getString("usedUpOn", "") != day || prefs.getStringSet("usedUp", null).orEmpty() != apps) prefs.edit { putString("usedUpOn", day); putStringSet("usedUp", apps) }
+    }
+
+    /** What the user was already told about limits today. */
+    var limitNotes: Set<String>
+        get() = prefs.getStringSet("limitNotes", null).orEmpty().toSet()
+        set(value) = prefs.edit { putStringSet("limitNotes", value) }
+
+    val temporary get() = Temporary(focus, focusApps, prefs.getStringSet("usedUp", null).orEmpty().toSet(), prefs.getString("usedUpOn", null).orEmpty())
+
+    private fun readMinutes(key: String): Map<String, Int> =
+        prefs.getString(key, null)?.let { text -> JSONObject(text).let { o -> o.keys().asSequence().associateWith(o::getInt) } }.orEmpty()
 
     /** Versions 1.4 and 1.5 could sort notifications and save their history. Nothing of that stays behind. */
     fun forgetNotifications() {

@@ -22,6 +22,8 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Sites:** block a whole site and its subdomains, in every app.
 - **Rules:** group apps and sites into rules, and turn on one or several at a time.
 - **Schedules:** let a rule apply only on certain days and hours, or pause it for a while.
+- **Focus:** block chosen apps for 25 minutes, 1 hour or 2 hours with one tap.
+- **Time limits:** choose how long you want to use an app each day. After that, it has no internet until midnight.
 - **Activity log:** see which sites the apps you choose contact, how much data they use and what was blocked. It stays on your phone.
 - **App permissions:** see which apps may use your camera, location or messages, and what is worth a look.
 - **App lock:** protect Dalt and its tile with a password or fingerprint.

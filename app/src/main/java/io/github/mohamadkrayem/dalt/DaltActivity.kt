@@ -47,6 +47,8 @@ abstract class DaltActivity : ComponentActivity() {
     var now by mutableLongStateOf(System.currentTimeMillis())
         private set
     private val clock = Handler(Looper.getMainLooper())
+    var temporary by mutableStateOf(Temporary())
+        private set
     var connection by mutableStateOf(Connection())
         private set
 
@@ -161,13 +163,14 @@ abstract class DaltActivity : ComponentActivity() {
     private fun tick() {
         now = System.currentTimeMillis()
         clock.removeCallbacksAndMessages(null)
-        val next = (rules.mapNotNull { it.nextChange(now) } + (now / 60_000 + 1) * 60_000).min()
+        val next = (rules.mapNotNull { it.nextChange(now) } + listOfNotNull(temporary.focusEnd(now)) + (now / 60_000 + 1) * 60_000).min()
         clock.postDelayed(::tick, next - now)
     }
 
     protected open fun readPrefs() {
         enabled = prefs.enabled
         rules = prefs.rules
+        temporary = prefs.temporary
         tileAdded = prefs.tileAdded
         logging = prefs.logging
         logApps = prefs.logApps
@@ -183,6 +186,11 @@ abstract class DaltActivity : ComponentActivity() {
 
     protected fun saveRules(changed: List<Rule>) {
         prefs.rules = changed
+        apply()
+    }
+
+    /** Shows and applies changed [Prefs]. */
+    protected fun apply() {
         readPrefs()
         tick()
         if (prefs.active) BlockVpnService.sync(this)
@@ -192,9 +200,7 @@ abstract class DaltActivity : ComponentActivity() {
 
     /** Lets the rule take a break, or ends it if [minutes] is null. */
     fun pauseRule(rule: Rule, minutes: Int?) {
-        val from = System.currentTimeMillis()
-        // Ends on a full minute, so that it ends exactly when the screen says so.
-        val pause = minutes?.let { Pause(from, ((from + 30_000) / 60_000 + it) * 60_000) }
+        val pause = minutes?.let(Pause::of)
         saveRules(rules.map { if (it.id == rule.id) it.copy(pause = pause) else it })
     }
 

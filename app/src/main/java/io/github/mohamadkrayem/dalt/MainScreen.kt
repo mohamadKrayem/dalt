@@ -57,7 +57,7 @@ fun DaltTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-private enum class Tool { ACTIVITY, CHECKUP }
+private enum class Tool { FOCUS, LIMITS, ACTIVITY, CHECKUP }
 
 @Composable
 fun MainScreen(ui: MainActivity) {
@@ -75,9 +75,18 @@ fun MainScreen(ui: MainActivity) {
             ui.openBlocked = false
         }
     }
+    LaunchedEffect(ui.openLimits) {
+        if (ui.openLimits) {
+            editing = null
+            tool = Tool.LIMITS
+            ui.openLimits = false
+        }
+    }
     val rule = ui.rules.find { it.id == editing }
 
     if (tool == Tool.ACTIVITY) ActivityScreen(ui, tab, onTab = { tab = it }, onClose = { tool = null })
+    else if (tool == Tool.FOCUS) FocusScreen(ui, onClose = { tool = null })
+    else if (tool == Tool.LIMITS) LimitsScreen(ui, onClose = { tool = null })
     else if (tool == Tool.CHECKUP) CheckupScreen(ui, onClose = { tool = null })
     else if (rule == null) Home(ui, onLock = { lockOpen = true }, onTool = { tool = it; tab = TAB_ALL }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
     else RuleEditor(
@@ -157,7 +166,7 @@ fun StatusCard(ui: DaltActivity) {
                 if (on) {
                     Text(stringResource(BlockVpnService.connectionName(ui.connection.type)), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        BlockVpnService.summary(LocalContext.current, ui.rules, ui.connection, ui.now),
+                        BlockVpnService.summary(LocalContext.current, ui.rules, ui.temporary, ui.connection, ui.now).replace(" · ", "\n"),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
@@ -177,6 +186,16 @@ private fun ToolsCard(ui: MainActivity, onOpen: (Tool) -> Unit) = Surface(
     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
 ) {
     Column {
+        val focus = ui.temporary.focusEnd(ui.now)?.takeIf { ui.enabled }
+        ToolRow(
+            R.drawable.ic_timer, stringResource(R.string.focus), active = focus != null,
+            if (focus != null) stringResource(R.string.applies_until, ScheduleText.time(LocalContext.current, focus)) else stringResource(R.string.focus_off),
+        ) { onOpen(Tool.FOCUS) }
+        val limited = if (ui.usageAllowed) ui.limits.size else 0
+        ToolRow(
+            R.drawable.ic_hourglass, stringResource(R.string.limits), active = limited > 0 && ui.enabled,
+            if (limited > 0) pluralStringResource(R.plurals.apps_limited, limited, limited) else stringResource(R.string.limits_off),
+        ) { onOpen(Tool.LIMITS) }
         ToolRow(
             R.drawable.ic_activity, stringResource(R.string.activity), active = ui.logging,
             if (ui.logging) pluralStringResource(R.plurals.apps_logged, ui.logApps.size, ui.logApps.size) else stringResource(R.string.logging_off),

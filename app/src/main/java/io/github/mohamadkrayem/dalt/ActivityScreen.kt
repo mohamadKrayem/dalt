@@ -238,34 +238,9 @@ private fun DeleteLogDialog(ui: MainActivity, app: String, onClose: () -> Unit) 
 
 @Composable
 private fun ChooseApps(ui: MainActivity, onClose: () -> Unit) = Page(R.string.choose_apps, onClose) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var showSystem by rememberSaveable { mutableStateOf(false) }
     var stopping by rememberSaveable { mutableStateOf<String?>(null) }
-    Text(stringResource(R.string.choose_text), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    SearchField(query, { query = it }, R.string.search)
-    FilterChip(showSystem, { showSystem = !showSystem }, { Text(stringResource(R.string.filter_system)) }, Modifier.padding(horizontal = 16.dp))
-    val apps = ui.apps
-    if (apps == null) {
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { CircularProgressIndicator() }
-        return@Page
-    }
-    val text = query.trim()
-    val shown = apps.filter { (showSystem || !it.isSystem || it.name in ui.logApps) && (it.label.contains(text, true) || it.name.contains(text, true)) }
-    if (shown.isEmpty()) return@Page Empty(R.string.no_apps)
-    LazyColumn(Modifier.weight(1f)) {
-        items(shown, key = { it.name }) { app ->
-            val chosen = app.name in ui.logApps
-            Row(
-                Modifier.fillMaxWidth()
-                    .toggleable(chosen, role = Role.Checkbox) { on -> if (on) ui.logApp(app.name, true) else stopping = app.name }
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(app.name)
-                Text(app.label, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Checkbox(chosen, onCheckedChange = null)
-            }
-        }
+    AppPicker(ui, ui.logApps, { app, on -> if (on) ui.logApp(app, true) else stopping = app }) {
+        Text(stringResource(R.string.choose_text), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     stopping?.let { app ->
         AlertDialog(
@@ -366,6 +341,34 @@ private fun Connection(entry: LogEntry) = Column(Modifier.fillMaxWidth().padding
         stringResource(R.string.connection_data, bytes(entry.sent), bytes(entry.received), DateUtils.formatElapsedTime(entry.durationMs / 1000)),
         style = small, color = faint,
     )
+}
+
+/** A checkbox for every app, below the [header]. */
+@Composable
+fun ColumnScope.AppPicker(ui: MainActivity, chosen: Set<String>, onChange: (String, Boolean) -> Unit, header: @Composable () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
+    val text = query.trim()
+    val apps = ui.apps
+    val shown = apps.orEmpty().filter { (showSystem || !it.isSystem || it.name in chosen) && (it.label.contains(text, true) || it.name.contains(text, true)) }
+    LazyColumn(Modifier.weight(1f)) {
+        item { header() }
+        item { SearchField(query, { query = it }, R.string.search) }
+        item { FilterChip(showSystem, { showSystem = !showSystem }, { Text(stringResource(R.string.filter_system)) }, Modifier.padding(horizontal = 16.dp)) }
+        if (shown.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { if (apps == null) CircularProgressIndicator() else Text(stringResource(R.string.no_apps)) }
+        }
+        items(shown, key = { it.name }) { app ->
+            Row(
+                Modifier.fillMaxWidth().toggleable(app.name in chosen, role = Role.Checkbox) { onChange(app.name, it) }.padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppIcon(app.name)
+                Text(app.label, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Checkbox(app.name in chosen, onCheckedChange = null)
+            }
+        }
+    }
 }
 
 // ---- One site ----

@@ -37,10 +37,19 @@ class MainActivity : DaltActivity() {
     var accepted by mutableStateOf(emptySet<String>())
         private set
 
+    /** Time limits; see the same names in [Prefs]. */
+    var limits by mutableStateOf(emptyMap<String, Int>())
+        private set
+    var extraMinutes by mutableStateOf(emptyMap<String, Int>())
+        private set
+    var usageAllowed by mutableStateOf(false)
+        private set
+
     val logStore by lazy { LogStore.get(this) }
 
     /** Set when the user arrives from the notification's button. */
     var openBlocked by mutableStateOf(false)
+    var openLimits by mutableStateOf(false)
 
     /** The app whose log is being exported, while Android asks where to save it. */
     private var exporting: String? = null
@@ -79,15 +88,26 @@ class MainActivity : DaltActivity() {
         loadApps()
     }
 
+    override fun onResume() {
+        super.onResume()
+        val before = usageAllowed
+        usageAllowed = Use.allowed(this)
+        // The user may have allowed it just now, in Android's settings.
+        if (usageAllowed != before && limits.isNotEmpty() && prefs.active) BlockVpnService.sync(this)
+    }
+
     override fun readPrefs() {
         super.readPrefs()
         accepted = prefs.accepted
+        limits = prefs.limits
+        extraMinutes = prefs.extraMinutes(Limits.day(System.currentTimeMillis()))
     }
 
     /** The tile sends the user here when VPN permission is missing, the notification to see what was blocked. */
     private fun readIntent(intent: Intent) {
         if (intent.getBooleanExtra(ASK_AND_TURN_ON, false)) askThenTurnOn()
         if (intent.getBooleanExtra(OPEN_BLOCKED, false)) openBlocked = true
+        if (intent.getBooleanExtra(OPEN_LIMITS, false)) openLimits = true
     }
 
     /** Lists the installed apps, and then what they may use. */
@@ -122,6 +142,46 @@ class MainActivity : DaltActivity() {
     fun changeRule(rule: Rule) = saveRules(rules.map { if (it.id == rule.id) rule else it })
 
     fun deleteRule(id: Int) = saveRules(rules.filter { it.id != id })
+
+    // ---- Focus and time limits ----
+
+    fun focusOn(app: String, on: Boolean) {
+        prefs.focusApps = if (on) prefs.focusApps + app else prefs.focusApps - app
+        apply()
+    }
+
+    /** Also turns blocking on, as nothing is blocked without it. */
+    fun startFocus(minutes: Int) {
+        prefs.focus = Pause.of(minutes)
+        apply()
+        if (!prefs.enabled) switchBlocking(true)
+    }
+
+    fun endFocus() {
+        prefs.focus = null
+        apply()
+    }
+
+    /** Null removes the limit. */
+    fun limit(app: String, minutes: Int?) {
+        prefs.limits = if (minutes == null) prefs.limits - app else prefs.limits + (app to minutes)
+        val day = Limits.day(System.currentTimeMillis())
+        prefs.setExtraMinutes(day, prefs.extraMinutes(day) - app)
+        apply()
+    }
+
+    /** A few more minutes from now on, for today, after [used] milliseconds. */
+    fun addMinutes(app: String, used: Long) {
+        val day = Limits.day(System.currentTimeMillis())
+        val limit = prefs.limits[app] ?: return
+        val extra = prefs.extraMinutes(day)
+        val base = maxOf(limit + (extra[app] ?: 0), ((used + Limits.MINUTE - 1) / Limits.MINUTE).toInt())
+        prefs.setExtraMinutes(day, extra + (app to base - limit + Limits.EXTRA_MINUTES))
+        apply()
+    }
+
+    fun allowUsage() = openSettings(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+    fun openAppInfo() = openSettings(appInfo(packageName))
 
     // ---- Logs ----
 
@@ -198,6 +258,7 @@ class MainActivity : DaltActivity() {
 
     companion object {
         const val OPEN_BLOCKED = "openBlocked"
+        const val OPEN_LIMITS = "openLimits"
         const val ASK_AND_TURN_ON = "askAndTurnOn"
     }
 }

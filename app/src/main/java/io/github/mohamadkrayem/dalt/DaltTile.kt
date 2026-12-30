@@ -53,10 +53,12 @@ class DaltTile : TileService() {
         tile.state = if (prefs.enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = getString(R.string.app_name)
         if (Build.VERSION.SDK_INT >= 29) {
-            val active = prefs.rules.appliedAt(System.currentTimeMillis()).size
+            val now = System.currentTimeMillis()
+            val active = prefs.rules.appliedAt(now).size
+            val temporary = prefs.temporary.rules(this, now)
             tile.subtitle = when {
                 !prefs.enabled -> getString(R.string.tile_off)
-                active == 0 -> getString(R.string.no_active_rules)
+                active == 0 -> if (temporary.isEmpty()) getString(R.string.no_active_rules) else temporary.joinToString { it.name }
                 else -> resources.getQuantityString(R.plurals.active_rules, active, active)
             }
         }

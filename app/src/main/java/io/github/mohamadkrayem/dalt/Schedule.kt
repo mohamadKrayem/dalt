@@ -40,9 +40,14 @@ data class Schedule(
     }
 }
 
-/** A break that a rule takes. If the clock is set back to before it, it is over. */
+/** A break that a rule takes, or the time that a focus timer runs. If the clock is set back to before it, it is over. */
 data class Pause(val from: Long, val until: Long) {
     fun contains(time: Long) = time in from until until
+
+    companion object {
+        /** From now on. Ends on a full minute, so that it ends exactly when the screen says so. */
+        fun of(minutes: Int): Pause = System.currentTimeMillis().let { Pause(it, ((it + 30_000) / 60_000 + minutes) * 60_000) }
+    }
 }
 
 /** Whether the rule blocks at [time]: it is on, within its hours, and not paused. */

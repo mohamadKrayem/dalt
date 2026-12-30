@@ -3,6 +3,14 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.6.0
+
+- **Focus:** block chosen apps for 25 minutes, 1 hour or 2 hours. They come back by themselves.
+- **Time limits:** choose how long you want to use an app each day. Dalt tells you when less than
+  5 minutes are left, and then blocks the app's internet until midnight. You can add 5 more minutes.
+- **How long you used each app** today and in the last 7 days. This needs Android's "Usage access",
+  which Dalt asks for only when you open **Time limits**.
+
 ## 1.5.1
 
 - **Installs from a browser again:** Google Play Protect blocks downloaded apps that can ask for

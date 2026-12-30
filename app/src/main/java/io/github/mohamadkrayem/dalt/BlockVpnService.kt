@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.system.OsConstants
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -75,6 +76,7 @@ class BlockVpnService : VpnService() {
         }
     }
     private val nextChange = Runnable(::update)
+    private val nextLook = Runnable(::update)
 
     override fun onCreate() {
         super.onCreate()
@@ -114,6 +116,7 @@ class BlockVpnService : VpnService() {
 
     private fun shutDown() {
         if (!prefs.active) ResumeJob.cancel(this)
+        forget { true }
         worker.post(::closeTunnel)
         stopForeground(STOP_FOREGROUND_REMOVE)
         // Does nothing if blocking was turned on again in the meantime.
@@ -144,8 +147,15 @@ class BlockVpnService : VpnService() {
         if (!prefs.active) return
         val now = System.currentTimeMillis()
         val all = if (prefs.enabled) prefs.rules else emptyList()
-        rules = all.appliedAt(now)
-        waitFor(all.mapNotNull { it.nextChange(now) }.minOrNull(), now)
+        if (prefs.enabled) checkLimits(now) else {
+            worker.removeCallbacks(nextLook)
+            forget { true }
+        }
+        val temporary = prefs.temporary
+        val extra = if (prefs.enabled) temporary.rules(this, now) else emptyList()
+        rules = all.appliedAt(now) + extra
+        val ends = if (extra.isEmpty()) emptyList() else listOfNotNull(temporary.focusEnd(now), Limits.midnight(now, 1))
+        waitFor((all.mapNotNull { it.nextChange(now) } + ends).minOrNull(), now)
         val blocked = Rules.combine(rules)
         domains = blocked.sites
         fun uids(names: Set<String>) = names.mapNotNull { name -> uidOf(name)?.let { name to it } }.toMap()
@@ -179,6 +189,37 @@ class BlockVpnService : VpnService() {
         worker.postDelayed(nextChange, time - now)
         // Android may delay this one, but it also comes while the phone sleeps.
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, changeAlarm())
+    }
+
+    /**
+     * Finds the apps that have used up their time. Looks again when the next one could have,
+     * but not while the screen is off, as no time passes for them then.
+     */
+    private fun checkLimits(now: Long) {
+        worker.removeCallbacks(nextLook)
+        val day = Limits.day(now)
+        val limits = prefs.limits
+        if (limits.isEmpty() || !Use.allowed(this)) {
+            forget { true }
+            return prefs.setUsedUp(day, emptySet())
+        }
+        val use = Use.read(this, Limits.midnight(now), now)
+        val extra = prefs.extraMinutes(day)
+        val left = limits.mapValues { (app, minutes) -> (minutes + (extra[app] ?: 0)) * Limits.MINUTE - (use.times[app] ?: 0) }
+        prefs.setUsedUp(day, left.filterValues { it <= 0 }.keys)
+
+        forget { app -> left[app].let { it == null || it > Limits.WARNING } }
+        val told = prefs.limitNotes.filter { it.startsWith("$day|") }.toMutableSet()
+        for ((app, rest) in left) {
+            val total = limits.getValue(app) + (extra[app] ?: 0)
+            if (rest <= 0) { if (told.add("$day|$app|$total|up")) tell(app, R.string.limit_reached, R.string.limit_reached_text) }
+            // Not right after five minutes were added.
+            else if (rest <= Limits.WARNING && total > Limits.EXTRA_MINUTES && app !in extra && told.add("$day|$app|$total|soon")) tell(app, R.string.limit_soon, R.string.limit_soon_text)
+        }
+        if (told != prefs.limitNotes) prefs.limitNotes = told
+
+        if (!getSystemService(PowerManager::class.java).isInteractive) return
+        left.mapNotNull { (app, rest) -> Limits.nextLook(rest, app in use.inFront) }.minOrNull()?.let { worker.postDelayed(nextLook, it) }
     }
 
     private fun changeAlarm() = PendingIntent.getBroadcast(this, 3, Intent(RULE_CHANGES).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
@@ -343,7 +384,7 @@ class BlockVpnService : VpnService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val logged = prefs.loggedNow.size
         val text = listOfNotNull(
-            if (prefs.enabled) summary(this, prefs.rules, connection, System.currentTimeMillis()) else null,
+            if (prefs.enabled) summary(this, prefs.rules, prefs.temporary, connection, System.currentTimeMillis()) else null,
             if (logged > 0) resources.getQuantityString(R.plurals.apps_logged, logged, logged) else null,
         ).joinToString(" · ")
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL)
@@ -356,6 +397,34 @@ class BlockVpnService : VpnService() {
             .setOngoing(true)
             .apply { if (logged > 0 && blockedToday > 0) addAction(blockedAction()) }
             .build()
+    }
+
+    /** Says that an app is about to run out of time, or just did. */
+    private fun tell(app: String, title: Int, text: Int) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
+            NotificationChannel(LIMITS_CHANNEL, getString(R.string.limits), NotificationManager.IMPORTANCE_DEFAULT)
+        )
+        val label = runCatching { packageManager.getApplicationInfo(app, 0).loadLabel(packageManager).toString() }.getOrDefault(app)
+        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_LIMITS, true)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, LIMITS_CHANNEL)
+        else @Suppress("DEPRECATION") Notification.Builder(this)
+        manager.notify(app, LIMIT_NOTIFICATION, builder
+            .setSmallIcon(R.drawable.ic_hourglass)
+            .setContentTitle(getString(title, label))
+            .setContentText(getString(text))
+            .setContentIntent(PendingIntent.getActivity(this, 4, intent, PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true)
+            .build())
+    }
+
+    /** Removes what [tell] said about an app when it is no longer true. */
+    private fun forget(outdated: (String) -> Boolean) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        for (note in manager.activeNotifications) {
+            val app = note.tag
+            if (note.id == LIMIT_NOTIFICATION && app != null && outdated(app)) manager.cancel(app, LIMIT_NOTIFICATION)
+        }
     }
 
     /** "57 blocked today" leads to the list. */
@@ -380,6 +449,8 @@ class BlockVpnService : VpnService() {
     companion object {
         private const val CHANNEL = "blocking"
         private const val NOTIFICATION = 1
+        private const val LIMITS_CHANNEL = "limits"
+        private const val LIMIT_NOTIFICATION = 2
         private const val RULE_CHANGES = "io.github.mohamadkrayem.dalt.RULE_CHANGES"
 
         /** Whether the service exists. Only used on the main thread. */
@@ -395,18 +466,20 @@ class BlockVpnService : VpnService() {
         }
 
         /** For example "2 apps and 1 site blocked", as it applies on [connection]. */
-        fun summary(context: Context, rules: List<Rule>, connection: Connection, now: Long): String {
+        fun summary(context: Context, rules: List<Rule>, temporary: Temporary, connection: Connection, now: Long): String {
             val res = context.resources
-            val applied = rules.appliedAt(now)
+            val applied = rules.appliedAt(now) + temporary.rules(context, now)
             if (applied.isEmpty()) return ScheduleText.nextRule(context, rules, now) ?: res.getString(R.string.no_active_rules)
             val blocked = Rules.combine(applied)
             val apps = blocked.apps(connection.type).size
             val sites = if (connection.privateDns == null) blocked.sites.size else 0
-            return res.getString(
+            val text = res.getString(
                 R.string.summary,
                 res.getQuantityString(R.plurals.apps, apps, apps),
                 res.getQuantityString(R.plurals.sites, sites, sites),
             )
+            val focus = temporary.focusEnd(now)?.takeIf { temporary.focusApps.isNotEmpty() } ?: return text
+            return "$text · ${res.getString(R.string.focus_until, ScheduleText.time(context, focus))}"
         }
 
         /** Turns blocking on or off. For on, VPN permission must already be granted. */
