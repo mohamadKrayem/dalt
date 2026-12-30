@@ -192,7 +192,8 @@ abstract class DaltActivity : ComponentActivity() {
     /** Lets the rule take a break, or ends it if [minutes] is null. */
     fun pauseRule(rule: Rule, minutes: Int?) {
         val from = System.currentTimeMillis()
-        val pause = minutes?.let { Pause(from, from + it * 60_000L) }
+        // Ends on a full minute, so that it ends exactly when the screen says so.
+        val pause = minutes?.let { Pause(from, ((from + 30_000) / 60_000 + it) * 60_000) }
         saveRules(rules.map { if (it.id == rule.id) it.copy(pause = pause) else it })
     }
 

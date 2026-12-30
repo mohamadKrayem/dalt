@@ -3,6 +3,13 @@
 Versions follow [semantic versioning](https://semver.org). The release pipeline
 publishes the section that matches `appVersion` in `gradle.properties`.
 
+## 1.5.0
+
+- **Schedules:** let a rule apply only on the days and hours you choose, also past midnight.
+- **Pause:** stop a rule for 15 minutes or 1 hour, in the app or in the panel of the Quick Settings tile.
+  It comes back by itself.
+- The app and the notification show when a rule starts or ends next.
+
 ## 1.4.0
 
 - **App notifications:** choose for each app whether its notifications arrive right away, in batches at
