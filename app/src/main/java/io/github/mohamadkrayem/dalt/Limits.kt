@@ -13,18 +13,29 @@ import java.util.Calendar
 data class Temporary(
     val focus: Pause? = null,
     val focusApps: Set<String> = emptySet(),
-    /** Apps that have used up their time, and the day on which they did. */
+    /** The ids of rules that apply during the focus, whatever their switch, schedule and pause say. */
+    val focusRules: Set<Int> = emptySet(),
+    /** Apps and rules (see [Limits.key]) that have used up their time, and the day on which they did. */
     val usedUp: Set<String> = emptySet(),
     val usedUpOn: String = "",
 ) {
     /** When the running focus timer ends; null if none is running. */
     fun focusEnd(now: Long) = focus?.takeIf { it.contains(now) }?.until
 
-    /** The same in the form of rules. */
-    fun rules(context: Context, now: Long): List<Rule> = listOfNotNull(
-        focusApps.takeIf { it.isNotEmpty() && focusEnd(now) != null }?.let { Rule(-1, context.getString(R.string.focus), wifi = it, mobile = it) },
-        usedUp.takeIf { it.isNotEmpty() && usedUpOn == Limits.day(now) }?.let { Rule(-2, context.getString(R.string.limits), wifi = it, mobile = it) },
-    )
+    /** The same in the form of rules. [all] are the user's own. */
+    fun rules(context: Context, now: Long, all: List<Rule>) = rules(now, all, context.getString(R.string.focus), context.getString(R.string.limits))
+
+    fun rules(now: Long, all: List<Rule>, focusName: String, limitName: String): List<Rule> {
+        val focusing = focusEnd(now) != null
+        val over = if (usedUpOn == Limits.day(now)) usedUp else emptySet()
+        val apps = over.filterNot(Limits::isRule).toSet()
+        return listOfNotNull(
+            focusApps.takeIf { it.isNotEmpty() && focusing }?.let { Rule(-1, focusName, wifi = it, mobile = it) },
+            apps.takeIf { it.isNotEmpty() }?.let { Rule(-2, limitName, wifi = it, mobile = it) },
+        ) + all.filter { focusing && it.id in focusRules }.map { it.copy(on = true, schedule = null, pause = null) } +
+            // Once the time is up, it is up on every connection.
+            all.filter { Limits.key(it) in over }.map { it.copy(on = true, schedule = null, pause = null, wifi = it.apps, mobile = it.apps) }
+    }
 }
 
 object Limits {
@@ -32,6 +43,13 @@ object Limits {
     const val EXTRA_MINUTES = 5
     /** Dalt says so when this much is left. */
     const val WARNING = 5 * MINUTE
+
+    /** Stands for a whole rule where a limit usually has an app's package name. */
+    fun key(rule: Rule) = "rule:${rule.id}"
+    fun isRule(key: String) = key.startsWith("rule:")
+
+    /** The apps whose time counts for the limit [key]. */
+    fun apps(key: String, rules: List<Rule>): Set<String> = if (isRule(key)) rules.find { key(it) == key }?.apps.orEmpty() else setOf(key)
 
     /** A name for the day of [now], in the phone's time zone. */
     fun day(now: Long): String = Calendar.getInstance().run { timeInMillis = now; "${get(Calendar.YEAR)}-${get(Calendar.DAY_OF_YEAR)}" }

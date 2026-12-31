@@ -89,11 +89,14 @@ class Prefs(private val context: Context) {
     var focusApps: Set<String>
         get() = prefs.getStringSet("focusApps", null).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("focusApps", value) }
+    var focusRules: Set<Int>
+        get() = prefs.getStringSet("focusRules", null).orEmpty().map(String::toInt).toSet()
+        set(value) = prefs.edit { putStringSet("focusRules", value.map(Int::toString).toSet()) }
     var focus: Pause?
         get() = prefs.getLong("focusUntil", 0).takeIf { it > 0 }?.let { Pause(prefs.getLong("focusFrom", 0), it) }
         set(value) = prefs.edit { putLong("focusFrom", value?.from ?: 0); putLong("focusUntil", value?.until ?: 0) }
 
-    /** Minutes per day for each app with a time limit. */
+    /** Minutes per day for each app or rule with a time limit; see [Limits.key]. */
     var limits: Map<String, Int>
         get() = readMinutes("limits")
         set(value) = prefs.edit { putString("limits", JSONObject(value).toString()) }
@@ -112,10 +115,20 @@ class Prefs(private val context: Context) {
         get() = prefs.getStringSet("limitNotes", null).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet("limitNotes", value) }
 
-    val temporary get() = Temporary(focus, focusApps, prefs.getStringSet("usedUp", null).orEmpty().toSet(), prefs.getString("usedUpOn", null).orEmpty())
+    val temporary get() = Temporary(focus, focusApps, focusRules, prefs.getStringSet("usedUp", null).orEmpty().toSet(), prefs.getString("usedUpOn", null).orEmpty())
 
     private fun readMinutes(key: String): Map<String, Int> =
         prefs.getString(key, null)?.let { text -> JSONObject(text).let { o -> o.keys().asSequence().associateWith(o::getInt) } }.orEmpty()
+
+    /** This phone's debugging service has accepted Dalt's key; see [PhoneLink]. */
+    var paired: Boolean
+        get() = prefs.getBoolean("paired", false)
+        set(value) = prefs.edit { putBoolean("paired", value) }
+
+    /** When Dalt froze each app. */
+    var frozenSince: Map<String, Long>
+        get() = prefs.getString("frozen", null)?.let { text -> JSONObject(text).let { o -> o.keys().asSequence().associateWith(o::getLong) } }.orEmpty()
+        set(value) = prefs.edit { putString("frozen", JSONObject(value).toString()) }
 
     /** Versions 1.4 and 1.5 could sort notifications and save their history. Nothing of that stays behind. */
     fun forgetNotifications() {

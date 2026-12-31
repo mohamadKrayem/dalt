@@ -57,7 +57,7 @@ fun DaltTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-private enum class Tool { FOCUS, LIMITS, ACTIVITY, CHECKUP }
+private enum class Tool { FOCUS, LIMITS, ACTIVITY, CHECKUP, CONTROL }
 
 @Composable
 fun MainScreen(ui: MainActivity) {
@@ -82,11 +82,19 @@ fun MainScreen(ui: MainActivity) {
             ui.openLimits = false
         }
     }
+    LaunchedEffect(ui.openControl) {
+        if (ui.openControl) {
+            editing = null
+            tool = Tool.CONTROL
+            ui.openControl = false
+        }
+    }
     val rule = ui.rules.find { it.id == editing }
 
     if (tool == Tool.ACTIVITY) ActivityScreen(ui, tab, onTab = { tab = it }, onClose = { tool = null })
     else if (tool == Tool.FOCUS) FocusScreen(ui, onClose = { tool = null })
     else if (tool == Tool.LIMITS) LimitsScreen(ui, onClose = { tool = null })
+    else if (tool == Tool.CONTROL) ControlScreen(ui, onClose = { tool = null })
     else if (tool == Tool.CHECKUP) CheckupScreen(ui, onClose = { tool = null })
     else if (rule == null) Home(ui, onLock = { lockOpen = true }, onTool = { tool = it; tab = TAB_ALL }, onEdit = { editing = it.id; isNew = false }, onAdd = { editing = ui.addRule(); isNew = true })
     else RuleEditor(
@@ -194,7 +202,7 @@ private fun ToolsCard(ui: MainActivity, onOpen: (Tool) -> Unit) = Surface(
         val limited = if (ui.usageAllowed) ui.limits.size else 0
         ToolRow(
             R.drawable.ic_hourglass, stringResource(R.string.limits), active = limited > 0 && ui.enabled,
-            if (limited > 0) pluralStringResource(R.plurals.apps_limited, limited, limited) else stringResource(R.string.limits_off),
+            if (limited > 0) pluralStringResource(R.plurals.limits_set, limited, limited) else stringResource(R.string.limits_off),
         ) { onOpen(Tool.LIMITS) }
         ToolRow(
             R.drawable.ic_activity, stringResource(R.string.activity), active = ui.logging,
@@ -209,6 +217,11 @@ private fun ToolsCard(ui: MainActivity, onOpen: (Tool) -> Unit) = Surface(
                 else -> pluralStringResource(R.plurals.checkup_found, found, found)
             },
         ) { onOpen(Tool.CHECKUP) }
+        val frozen = ui.installed?.count { it.frozen } ?: 0
+        ToolRow(
+            R.drawable.ic_freeze, stringResource(R.string.control), active = frozen > 0,
+            if (frozen > 0) pluralStringResource(R.plurals.apps_frozen, frozen, frozen) else stringResource(R.string.control_off),
+        ) { onOpen(Tool.CONTROL) }
     }
 }
 
@@ -270,7 +283,7 @@ private fun PauseButton(name: String, paused: Boolean, onPause: (Int?) -> Unit) 
 
 /** For example "2 apps, 1 site". */
 @Composable
-private fun contents(rule: Rule): String {
+fun contents(rule: Rule): String {
     val apps = rule.apps.size
     val sites = rule.sites.size
     return listOfNotNull(

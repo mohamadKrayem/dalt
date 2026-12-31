@@ -21,7 +21,12 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.concurrent.thread
 
-class AppItem(val name: String, val label: String, val isSystem: Boolean)
+data class AppItem(
+    val name: String, val label: String, val isSystem: Boolean,
+    val frozen: Boolean = false,
+    /** Must not be frozen. */
+    val essential: Boolean = false,
+)
 
 /** The app itself: the list of rules and the editor for one rule. */
 class MainActivity : DaltActivity() {
@@ -45,11 +50,25 @@ class MainActivity : DaltActivity() {
     var usageAllowed by mutableStateOf(false)
         private set
 
+    /** App control. The app being frozen or brought back right now, and what went wrong last. */
+    var freezing by mutableStateOf<String?>(null)
+        private set
+    var controlProblem by mutableStateOf<AppControl.Result?>(null)
+        private set
+    var paired by mutableStateOf(false)
+        private set
+    var frozenSince by mutableStateOf(emptyMap<String, Long>())
+        private set
+    /** Android shows its developer options. */
+    var developer by mutableStateOf(false)
+        private set
+
     val logStore by lazy { LogStore.get(this) }
 
     /** Set when the user arrives from the notification's button. */
     var openBlocked by mutableStateOf(false)
     var openLimits by mutableStateOf(false)
+    var openControl by mutableStateOf(false)
 
     /** The app whose log is being exported, while Android asks where to save it. */
     private var exporting: String? = null
@@ -90,6 +109,7 @@ class MainActivity : DaltActivity() {
 
     override fun onResume() {
         super.onResume()
+        developer = Settings.Global.getInt(contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) != 0
         val before = usageAllowed
         usageAllowed = Use.allowed(this)
         // The user may have allowed it just now, in Android's settings.
@@ -100,6 +120,8 @@ class MainActivity : DaltActivity() {
         super.readPrefs()
         accepted = prefs.accepted
         limits = prefs.limits
+        paired = prefs.paired
+        frozenSince = prefs.frozenSince
         extraMinutes = prefs.extraMinutes(Limits.day(System.currentTimeMillis()))
     }
 
@@ -108,20 +130,24 @@ class MainActivity : DaltActivity() {
         if (intent.getBooleanExtra(ASK_AND_TURN_ON, false)) askThenTurnOn()
         if (intent.getBooleanExtra(OPEN_BLOCKED, false)) openBlocked = true
         if (intent.getBooleanExtra(OPEN_LIMITS, false)) openLimits = true
+        if (intent.getBooleanExtra(OPEN_CONTROL, false)) openControl = true
     }
 
     /** Lists the installed apps, and then what they may use. */
     private fun loadApps() = thread {
         val pm = packageManager
         val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+        val essentials = AppControl.Essentials(this)
         val (online, offline) = packages.filter { it.packageName != packageName }
             .partition { it.requestedPermissions?.contains(Manifest.permission.INTERNET) == true }
         fun items(infos: List<PackageInfo>) = infos.mapNotNull { info ->
             val app = info.applicationInfo ?: return@mapNotNull null
             val preinstalled = app.flags and ApplicationInfo.FLAG_SYSTEM != 0
             // Preinstalled apps with an icon (browser, mail...) count as normal apps.
-            val isSystem = preinstalled && pm.getLaunchIntentForPackage(info.packageName) == null
-            AppItem(info.packageName, app.loadLabel(pm).toString(), isSystem)
+            // Frozen ones have lost their icon only for now.
+            val frozen = AppControl.isFrozen(pm, info.packageName)
+            val isSystem = preinstalled && !frozen && pm.getLaunchIntentForPackage(info.packageName) == null
+            AppItem(info.packageName, app.loadLabel(pm).toString(), isSystem, frozen, essentials.contains(app))
         }
         val loaded = items(online).sortedBy { it.label.lowercase() }
         runOnUiThread { apps = loaded }
@@ -141,12 +167,22 @@ class MainActivity : DaltActivity() {
 
     fun changeRule(rule: Rule) = saveRules(rules.map { if (it.id == rule.id) rule else it })
 
-    fun deleteRule(id: Int) = saveRules(rules.filter { it.id != id })
+    fun deleteRule(id: Int) {
+        // A new rule may get the same id later.
+        prefs.focusRules -= id
+        rules.find { it.id == id }?.let { limit(Limits.key(it), null) }
+        saveRules(rules.filter { it.id != id })
+    }
 
     // ---- Focus and time limits ----
 
     fun focusOn(app: String, on: Boolean) {
         prefs.focusApps = if (on) prefs.focusApps + app else prefs.focusApps - app
+        apply()
+    }
+
+    fun focusOn(rule: Rule, on: Boolean) {
+        prefs.focusRules = if (on) prefs.focusRules + rule.id else prefs.focusRules - rule.id
         apply()
     }
 
@@ -162,7 +198,7 @@ class MainActivity : DaltActivity() {
         apply()
     }
 
-    /** Null removes the limit. */
+    /** For an app or a rule; see [Limits.key]. Null removes the limit. */
     fun limit(app: String, minutes: Int?) {
         prefs.limits = if (minutes == null) prefs.limits - app else prefs.limits + (app to minutes)
         val day = Limits.day(System.currentTimeMillis())
@@ -186,6 +222,16 @@ class MainActivity : DaltActivity() {
     // ---- Logs ----
 
     fun labelOf(app: String) = (installed ?: apps)?.find { it.name == app }?.label ?: app
+
+    fun nameOf(rule: Rule) = rule.name.ifBlank { getString(R.string.unnamed) }
+
+    /** Chooses all apps of a rule at once. */
+    fun logRule(rule: Rule, on: Boolean) {
+        prefs.logApps = if (on) prefs.logApps + rule.apps else prefs.logApps - rule.apps
+        if (prefs.logApps.isEmpty()) prefs.logging = false
+        readPrefs()
+        BlockVpnService.syncIfRunning(this)
+    }
 
     /** Choosing the first apps also starts logging them. */
     fun appsChosen() {
@@ -228,6 +274,51 @@ class MainActivity : DaltActivity() {
         runOnUiThread { Toast.makeText(this, if (saved) R.string.exported else R.string.export_failed, Toast.LENGTH_LONG).show() }
     }
 
+    // ---- App control ----
+
+    fun freeze(app: String, on: Boolean) {
+        if (Build.VERSION.SDK_INT < 31 || freezing != null) return
+        freezing = app
+        thread {
+            val result = AppControl.freeze(applicationContext, app, on)
+            if (result == AppControl.Result.DONE) prefs.frozenSince = if (on) prefs.frozenSince + (app to System.currentTimeMillis()) else prefs.frozenSince - app
+            if (result == AppControl.Result.NOT_PAIRED) prefs.paired = false
+            runOnUiThread {
+                freezing = null
+                if (result == AppControl.Result.DONE) {
+                    installed = installed?.map { if (it.name == app) it.copy(frozen = on) else it }
+                    loadApps()
+                } else controlProblem = result
+                readPrefs()
+            }
+        }
+    }
+
+    fun closeProblem() {
+        controlProblem = null
+    }
+
+    /** The user reads the code in Android's settings and types it into our notification. */
+    fun startPairing() {
+        PairReceiver.ask(this)
+        openDebugging()
+    }
+
+    fun unpair() {
+        if (Build.VERSION.SDK_INT >= 31) PhoneLink.forget()
+        prefs.paired = false
+        readPrefs()
+    }
+
+    fun openAbout() = openSettings(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS))
+
+    /** Scrolls to "Wireless debugging" where Android supports that. */
+    fun openDebugging() = openSettings(
+        Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            .putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+            .putExtra(":settings:show_fragment_args", Bundle().apply { putString(":settings:fragment_args_key", "toggle_adb_wireless") })
+    )
+
     // ---- Permissions of other apps ----
 
     fun accept(app: String, findings: List<Access>) {
@@ -258,6 +349,7 @@ class MainActivity : DaltActivity() {
 
     companion object {
         const val OPEN_BLOCKED = "openBlocked"
+        const val OPEN_CONTROL = "openControl"
         const val OPEN_LIMITS = "openLimits"
         const val ASK_AND_TURN_ON = "askAndTurnOn"
     }

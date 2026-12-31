@@ -239,7 +239,10 @@ private fun DeleteLogDialog(ui: MainActivity, app: String, onClose: () -> Unit) 
 @Composable
 private fun ChooseApps(ui: MainActivity, onClose: () -> Unit) = Page(R.string.choose_apps, onClose) {
     var stopping by rememberSaveable { mutableStateOf<String?>(null) }
-    AppPicker(ui, ui.logApps, { app, on -> if (on) ui.logApp(app, true) else stopping = app }) {
+    AppPicker(
+        ui, ui.logApps, { app, on -> if (on) ui.logApp(app, true) else stopping = app },
+        ui.rules.filter { it.apps.isNotEmpty() }, { ui.logApps.containsAll(it.apps) }, ui::logRule,
+    ) {
         Text(stringResource(R.string.choose_text), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     stopping?.let { app ->
@@ -343,9 +346,12 @@ private fun Connection(entry: LogEntry) = Column(Modifier.fillMaxWidth().padding
     )
 }
 
-/** A checkbox for every app, below the [header]. */
+/** A checkbox for each of the [rules] and every app, below the [header]. */
 @Composable
-fun ColumnScope.AppPicker(ui: MainActivity, chosen: Set<String>, onChange: (String, Boolean) -> Unit, header: @Composable () -> Unit) {
+fun ColumnScope.AppPicker(
+    ui: MainActivity, chosen: Set<String>, onChange: (String, Boolean) -> Unit,
+    rules: List<Rule>, isChosen: (Rule) -> Boolean, onRule: (Rule, Boolean) -> Unit, header: @Composable () -> Unit,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var showSystem by rememberSaveable { mutableStateOf(false) }
     val text = query.trim()
@@ -353,23 +359,36 @@ fun ColumnScope.AppPicker(ui: MainActivity, chosen: Set<String>, onChange: (Stri
     val shown = apps.orEmpty().filter { (showSystem || !it.isSystem || it.name in chosen) && (it.label.contains(text, true) || it.name.contains(text, true)) }
     LazyColumn(Modifier.weight(1f)) {
         item { header() }
+        items(rules, key = { "rule ${it.id}" }) { rule ->
+            CheckRow(isChosen(rule), { onRule(rule, it) }, { RuleIcon() }, ui.nameOf(rule), contents(rule))
+        }
         item { SearchField(query, { query = it }, R.string.search) }
         item { FilterChip(showSystem, { showSystem = !showSystem }, { Text(stringResource(R.string.filter_system)) }, Modifier.padding(horizontal = 16.dp)) }
         if (shown.isEmpty()) item {
             Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { if (apps == null) CircularProgressIndicator() else Text(stringResource(R.string.no_apps)) }
         }
         items(shown, key = { it.name }) { app ->
-            Row(
-                Modifier.fillMaxWidth().toggleable(app.name in chosen, role = Role.Checkbox) { onChange(app.name, it) }.padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AppIcon(app.name)
-                Text(app.label, Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Checkbox(app.name in chosen, onCheckedChange = null)
-            }
+            CheckRow(app.name in chosen, { onChange(app.name, it) }, { AppIcon(app.name) }, app.label)
         }
     }
 }
+
+@Composable
+private fun CheckRow(checked: Boolean, onChange: (Boolean) -> Unit, icon: @Composable () -> Unit, title: String, text: String? = null) = Row(
+    Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChange).padding(horizontal = 20.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    icon()
+    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Checkbox(checked, onCheckedChange = null)
+}
+
+/** As wide as an app's icon. */
+@Composable
+fun RuleIcon() = Box(Modifier.size(40.dp), Alignment.Center) { Icon(R.drawable.ic_shield, Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary) }
 
 // ---- One site ----
 

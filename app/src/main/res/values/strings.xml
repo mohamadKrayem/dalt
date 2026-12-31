@@ -66,18 +66,18 @@
     <string name="hours_minutes">%1$d h %2$d min</string>
 
     <string name="focus">Focus</string>
-    <string name="focus_off">Block apps for a while</string>
+    <string name="focus_off">Block rules or apps for a while</string>
     <string name="focus_until">Focus until %s</string>
-    <string name="focus_text">Choose apps below, then how long to block them. This also turns blocking on.</string>
-    <string name="focus_running">The chosen apps have no internet until then.</string>
+    <string name="focus_text">Choose rules or apps below, then how long to block them. This also turns blocking on.</string>
+    <string name="focus_running">The chosen rules and apps are blocked until then.</string>
     <string name="focus_end">End now</string>
-    <string name="focus_none">Choose at least one app</string>
+    <string name="focus_none">Choose at least one rule or app</string>
 
     <string name="limits">Time limits</string>
     <string name="limits_off">Limit how long you use an app each day</string>
-    <plurals name="apps_limited">
-        <item quantity="one">%d app limited</item>
-        <item quantity="other">%d apps limited</item>
+    <plurals name="limits_set">
+        <item quantity="one">%d limit</item>
+        <item quantity="other">%d limits</item>
     </plurals>
     <string name="usage_title">Limit how long you use an app</string>
     <string name="usage_text">When an app has used up its time for the day, Dalt blocks its internet until midnight. What works offline still opens.\n\nFor this, Dalt needs Android\u2019s \u201cUsage access\u201d. It shows Dalt which apps you open and for how long. This stays on your phone. Tap Dalt in the list, then allow it.</string>
@@ -91,6 +91,7 @@
     <string name="used_of_limit">%1$s of %2$s today</string>
     <string name="used_up">Blocked until midnight</string>
     <string name="used_text">%1$s today, %2$s in the last 7 days</string>
+    <string name="limit_rule_text">All apps of this rule share the limit. When it is used up, everything in the rule is blocked until midnight, even if the rule is off. Until then, the rule itself still blocks when it is on.</string>
     <string name="limit_per_day">Limit per day</string>
     <string name="no_limit">No limit</string>
     <string name="add_minutes">5 more minutes today</string>
@@ -314,4 +315,52 @@
     <string name="access_files">All files</string>
     <string name="access_files_text">Can read and change the shared files on your phone</string>
 
+
+    <string name="control">App control</string>
+    <string name="control_off">Freeze apps you don\u2019t want running</string>
+    <plurals name="apps_frozen">
+        <item quantity="one">%d app frozen</item>
+        <item quantity="other">%d apps frozen</item>
+    </plurals>
+    <string name="control_unsupported">App control needs Android 12 or newer.</string>
+    <string name="control_text">A frozen app can\u2019t run and has no icon. Its data stays, and Undo brings it back.</string>
+    <string name="control_essential">Not listed: apps your phone needs, such as your home screen, keyboard, phone and messages apps, and system parts without an icon.</string>
+    <string name="frozen">Frozen</string>
+    <string name="frozen_since">Since %s</string>
+    <string name="other_apps">Apps</string>
+    <string name="freeze">Freeze</string>
+    <string name="undo">Undo</string>
+    <string name="freeze_question">Freeze %s?</string>
+    <string name="freeze_text">It stops at once, its icon disappears, and it gets no messages or notifications. Its data stays. Home screen icons may have to be put back after Undo.\n\nIt stays frozen after a restart, and even if you remove Dalt. You can also bring it back in Android\u2019s settings: open the app there and tap Enable.</string>
+    <string name="control_title">Freeze apps</string>
+    <string name="control_intro">Android only lets its own debugging service turn off other apps. Connect Dalt to it first. You need Wi-Fi for this.</string>
+    <string name="still_frozen">Frozen: %s. You can also bring them back in Android\u2019s settings.</string>
+    <string name="step_developer">Show the developer options: under \u201cAbout phone\u201d, tap \u201cBuild number\u201d seven times. On some phones it is under \u201cSoftware information\u201d.</string>
+    <string name="step_done">Done</string>
+    <string name="open_about">Open About phone</string>
+    <string name="step_code">Tap Start. In the developer options that open, find the section Debugging, turn on \u201cWireless debugging\u201d, tap its name, then \u201cPair device with pairing code\u201d. Leave the code on the screen.</string>
+    <string name="step_type">Pull down the notifications and type the code into the one from Dalt.</string>
+    <string name="start_pairing">Start</string>
+    <string name="allow_notifications">Allow notifications first</string>
+    <string name="control_warning">Turn Wireless debugging off again when you are done freezing apps. Frozen apps stay frozen.</string>
+    <string name="pair_ask">Pairing code</string>
+    <string name="pair_ask_text">Turn on Wireless debugging, tap \u201cPair device with pairing code\u201d, and type the code here.</string>
+    <string name="pair_enter">Enter code</string>
+    <string name="pairing">Connecting\u2026</string>
+    <string name="pairing_text">Leave the code on the screen for a moment.</string>
+    <string name="paired">Dalt is connected</string>
+    <string name="paired_text">Tap to choose apps to freeze.</string>
+    <string name="pair_not_found">No code window found</string>
+    <string name="pair_not_found_text">Leave Android\u2019s window with the code open while you type it here.</string>
+    <string name="pair_failed">That didn\u2019t work</string>
+    <string name="pair_failed_text">Type the code again. If its window has closed, open \u201cPair device with pairing code\u201d once more.</string>
+    <string name="link_off">Turn on Wireless debugging</string>
+    <string name="link_off_text">Dalt needs it for each change, and Android turns it off when the phone restarts. Connect to Wi-Fi, turn it on in the developer options, and try again.</string>
+    <string name="link_unpaired">Dalt isn\u2019t connected any more</string>
+    <string name="link_unpaired_text">Android forgets Dalt when you haven\u2019t frozen anything or used Undo for 7 days. Connect it again.</string>
+    <string name="freeze_refused">Android refused</string>
+    <string name="freeze_refused_text">This phone doesn\u2019t allow it for this app. Nothing was changed.</string>
+    <string name="unpair">Disconnect Dalt</string>
+    <string name="unpair_question">Disconnect Dalt?</string>
+    <string name="unpair_text">Dalt deletes its key and can\u2019t freeze apps or undo it until you connect it again. Frozen apps stay frozen.</string>
 </resources>

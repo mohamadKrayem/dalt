@@ -152,7 +152,7 @@ class BlockVpnService : VpnService() {
             forget { true }
         }
         val temporary = prefs.temporary
-        val extra = if (prefs.enabled) temporary.rules(this, now) else emptyList()
+        val extra = if (prefs.enabled) temporary.rules(this, now, all) else emptyList()
         rules = all.appliedAt(now) + extra
         val ends = if (extra.isEmpty()) emptyList() else listOfNotNull(temporary.focusEnd(now), Limits.midnight(now, 1))
         waitFor((all.mapNotNull { it.nextChange(now) } + ends).minOrNull(), now)
@@ -205,7 +205,8 @@ class BlockVpnService : VpnService() {
         }
         val use = Use.read(this, Limits.midnight(now), now)
         val extra = prefs.extraMinutes(day)
-        val left = limits.mapValues { (app, minutes) -> (minutes + (extra[app] ?: 0)) * Limits.MINUTE - (use.times[app] ?: 0) }
+        val apps = prefs.rules.let { rules -> limits.keys.associateWith { Limits.apps(it, rules) } }
+        val left = limits.mapValues { (app, minutes) -> (minutes + (extra[app] ?: 0)) * Limits.MINUTE - apps.getValue(app).sumOf { use.times[it] ?: 0 } }
         prefs.setUsedUp(day, left.filterValues { it <= 0 }.keys)
 
         forget { app -> left[app].let { it == null || it > Limits.WARNING } }
@@ -219,7 +220,7 @@ class BlockVpnService : VpnService() {
         if (told != prefs.limitNotes) prefs.limitNotes = told
 
         if (!getSystemService(PowerManager::class.java).isInteractive) return
-        left.mapNotNull { (app, rest) -> Limits.nextLook(rest, app in use.inFront) }.minOrNull()?.let { worker.postDelayed(nextLook, it) }
+        left.mapNotNull { (app, rest) -> Limits.nextLook(rest, apps.getValue(app).any { it in use.inFront }) }.minOrNull()?.let { worker.postDelayed(nextLook, it) }
     }
 
     private fun changeAlarm() = PendingIntent.getBroadcast(this, 3, Intent(RULE_CHANGES).setPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
@@ -381,7 +382,7 @@ class BlockVpnService : VpnService() {
     }
 
     private fun notification(): Notification {
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
         val logged = prefs.loggedNow.size
         val text = listOfNotNull(
             if (prefs.enabled) summary(this, prefs.rules, prefs.temporary, connection, System.currentTimeMillis()) else null,
@@ -405,8 +406,8 @@ class BlockVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel(LIMITS_CHANNEL, getString(R.string.limits), NotificationManager.IMPORTANCE_DEFAULT)
         )
-        val label = runCatching { packageManager.getApplicationInfo(app, 0).loadLabel(packageManager).toString() }.getOrDefault(app)
-        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_LIMITS, true)
+        val label = prefs.rules.find { Limits.key(it) == app }?.run { name.ifBlank { getString(R.string.unnamed) } } ?: runCatching { packageManager.getApplicationInfo(app, 0).loadLabel(packageManager).toString() }.getOrDefault(app)
+        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_LIMITS, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, LIMITS_CHANNEL)
         else @Suppress("DEPRECATION") Notification.Builder(this)
         manager.notify(app, LIMIT_NOTIFICATION, builder
@@ -429,7 +430,7 @@ class BlockVpnService : VpnService() {
 
     /** "57 blocked today" leads to the list. */
     private fun blockedAction(): Notification.Action {
-        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_BLOCKED, true)
+        val intent = Intent(this, MainActivity::class.java).putExtra(MainActivity.OPEN_BLOCKED, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val open = PendingIntent.getActivity(this, 2, intent, PendingIntent.FLAG_IMMUTABLE)
         val text = resources.getQuantityString(R.plurals.blocked_today, blockedToday, blockedToday)
         return Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_shield), text, open).build()
@@ -468,7 +469,7 @@ class BlockVpnService : VpnService() {
         /** For example "2 apps and 1 site blocked", as it applies on [connection]. */
         fun summary(context: Context, rules: List<Rule>, temporary: Temporary, connection: Connection, now: Long): String {
             val res = context.resources
-            val applied = rules.appliedAt(now) + temporary.rules(context, now)
+            val applied = rules.appliedAt(now) + temporary.rules(context, now, rules)
             if (applied.isEmpty()) return ScheduleText.nextRule(context, rules, now) ?: res.getString(R.string.no_active_rules)
             val blocked = Rules.combine(applied)
             val apps = blocked.apps(connection.type).size
@@ -478,7 +479,7 @@ class BlockVpnService : VpnService() {
                 res.getQuantityString(R.plurals.apps, apps, apps),
                 res.getQuantityString(R.plurals.sites, sites, sites),
             )
-            val focus = temporary.focusEnd(now)?.takeIf { temporary.focusApps.isNotEmpty() } ?: return text
+            val focus = temporary.focusEnd(now)?.takeIf { temporary.focusApps.isNotEmpty() || temporary.focusRules.isNotEmpty() } ?: return text
             return "$text · ${res.getString(R.string.focus_until, ScheduleText.time(context, focus))}"
         }
 

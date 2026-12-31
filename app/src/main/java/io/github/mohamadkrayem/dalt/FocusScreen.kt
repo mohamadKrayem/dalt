@@ -20,7 +20,10 @@ import kotlinx.coroutines.withContext
 /** Blocks chosen apps for a while. */
 @Composable
 fun FocusScreen(ui: MainActivity, onClose: () -> Unit) = Page(stringResource(R.string.focus), onClose) {
-    AppPicker(ui, ui.temporary.focusApps, ui::focusOn) { FocusCard(ui) }
+    AppPicker(
+        ui, ui.temporary.focusApps, { app, on -> ui.focusOn(app, on) },
+        ui.rules.filterNot { it.isEmpty }, { it.id in ui.temporary.focusRules }, { rule, on -> ui.focusOn(rule, on) },
+    ) { FocusCard(ui) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -34,7 +37,7 @@ private fun FocusCard(ui: MainActivity) {
             Text(stringResource(R.string.focus_running), style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(ui::endFocus, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.focus_end)) }
         } else {
-            val ready = ui.temporary.focusApps.isNotEmpty()
+            val ready = ui.temporary.focusApps.isNotEmpty() || ui.rules.any { !it.isEmpty && it.id in ui.temporary.focusRules }
             Text(stringResource(R.string.focus_text), style = MaterialTheme.typography.bodyLarge)
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (minutes in listOf(25, 60, 120)) Button({ ui.startFocus(minutes) }, enabled = ready) { Text(ScheduleText.duration(context, minutes * Limits.MINUTE)) }
@@ -69,7 +72,8 @@ fun LimitsScreen(ui: MainActivity, onClose: () -> Unit) = Page(stringResource(R.
             Use.read(context, Limits.midnight(now), now) to Use.read(context, Limits.midnight(now, -6), now)
         }
     }
-    fun today(app: String) = use?.first?.times?.get(app) ?: 0
+    fun total(key: String, use: Use?) = Limits.apps(key, ui.rules).sumOf { use?.times?.get(it) ?: 0 }
+    fun today(key: String) = total(key, use?.first)
     val text = query.trim()
     val apps = ui.apps
     val shown = apps.orEmpty().filter { (showSystem || !it.isSystem || it.name in ui.limits) && (it.label.contains(text, true) || it.name.contains(text, true)) }
@@ -83,30 +87,43 @@ fun LimitsScreen(ui: MainActivity, onClose: () -> Unit) = Page(stringResource(R.
             }
         }
         item { Text(stringResource(R.string.limits_help), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(ui.rules.filter { it.apps.isNotEmpty() }, key = Limits::key) { rule ->
+            val key = Limits.key(rule)
+            LimitRow(ui, key, ui.nameOf(rule), today(key), key in usedUp, { RuleIcon() }) { open = key }
+        }
         item { SearchField(query, { query = it }, R.string.search) }
         item { FilterChip(showSystem, { showSystem = !showSystem }, { Text(stringResource(R.string.filter_system)) }, Modifier.padding(horizontal = 16.dp)) }
-        items(shown, key = { it.name }) { app ->
-            val used = ScheduleText.duration(context, today(app.name))
-            val limit = ui.limits[app.name]?.let { it + (ui.extraMinutes[app.name] ?: 0) }
-            LogRow({ open = app.name }, { AppIcon(app.name) }, app.label, listOfNotNull(
-                if (limit == null) stringResource(R.string.used_today, used) else stringResource(R.string.used_of_limit, used, ScheduleText.duration(context, limit * Limits.MINUTE)),
-                if (app.name in usedUp) stringResource(R.string.used_up) else null,
-            ))
-        }
+        items(shown, key = { it.name }) { app -> LimitRow(ui, app.name, app.label, today(app.name), app.name in usedUp, { AppIcon(app.name) }) { open = app.name } }
     }
-    open?.let { app -> LimitDialog(ui, app, today(app), use?.second?.times?.get(app) ?: 0, app in usedUp, onClose = { open = null }) }
+    open?.let { key ->
+        val rule = ui.rules.find { Limits.key(it) == key }
+        LimitDialog(ui, key, rule?.let(ui::nameOf) ?: ui.labelOf(key), rule, today(key), total(key, use?.second), key in usedUp, onClose = { open = null })
+    }
 }
 
+@Composable
+private fun LimitRow(ui: MainActivity, key: String, label: String, today: Long, usedUp: Boolean, icon: @Composable () -> Unit, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val used = ScheduleText.duration(context, today)
+    val limit = ui.limits[key]?.let { it + (ui.extraMinutes[key] ?: 0) }
+    LogRow(onClick, icon, label, listOfNotNull(
+        if (limit == null) stringResource(R.string.used_today, used) else stringResource(R.string.used_of_limit, used, ScheduleText.duration(context, limit * Limits.MINUTE)),
+        if (usedUp) stringResource(R.string.used_up) else null,
+    ))
+}
+
+/** [app] can also stand for a [rule]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LimitDialog(ui: MainActivity, app: String, today: Long, week: Long, usedUp: Boolean, onClose: () -> Unit) {
+private fun LimitDialog(ui: MainActivity, app: String, label: String, rule: Rule?, today: Long, week: Long, usedUp: Boolean, onClose: () -> Unit) {
     val context = LocalContext.current
     val limit = ui.limits[app]
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(ui.labelOf(app)) },
+        title = { Text(label) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (rule != null) Text(stringResource(R.string.limit_rule_text), Modifier.padding(bottom = 12.dp))
                 Text(stringResource(R.string.used_text, ScheduleText.duration(context, today), ScheduleText.duration(context, week)))
                 if (usedUp) Button({ ui.addMinutes(app, today); onClose() }, Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.add_minutes)) }
                 Text(stringResource(R.string.limit_per_day), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleSmall)

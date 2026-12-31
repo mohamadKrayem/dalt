@@ -5,11 +5,17 @@ publishes the section that matches `appVersion` in `gradle.properties`.
 
 ## 1.6.0
 
-- **Focus:** block chosen apps for 25 minutes, 1 hour or 2 hours. They come back by themselves.
-- **Time limits:** choose how long you want to use an app each day. Dalt tells you when less than
-  5 minutes are left, and then blocks the app's internet until midnight. You can add 5 more minutes.
+- **App control:** freeze apps so they can't run at all, and undo it at any time. This also works for
+  many preinstalled apps. It needs Android 12 or newer and a connection to Android's
+  Wireless debugging.
+- **Focus:** block chosen rules and apps for 25 minutes, 1 hour or 2 hours. A chosen rule applies
+  during the focus even if it is off, paused or outside its schedule.
+- **Time limits:** choose how long you want to use an app each day, or all apps of a rule together.
+  Dalt tells you when less than 5 minutes are left, and then blocks them until midnight. You can add
+  5 more minutes.
 - **How long you used each app** today and in the last 7 days. This needs Android's "Usage access",
   which Dalt asks for only when you open **Time limits**.
+- **Activity:** choose all apps of a rule for the log at once.
 
 ## 1.5.1
 

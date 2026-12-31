@@ -318,4 +318,39 @@ class CoreTest {
         assertEquals(day(1, 0), Limits.midnight(day(1, 0)))
         assertNotEquals(Limits.day(day(1, 23, 59)), Limits.day(day(2, 0)))
     }
+
+    @Test fun rulesInFocusAndLimits() {
+        val now = day(1, 12)
+        val work = Rule(3, "Work", on = false, wifi = setOf("a"), mobile = setOf("b"), sites = setOf("x.org"), schedule = Schedule(setOf(1), 0, 1), pause = Pause(now - 1, now + 9))
+        val other = Rule(4, "Other", wifi = setOf("c"))
+        fun blocked(t: Temporary, time: Long = now) = Rules.combine(t.rules(time, listOf(work, other), "F", "L"))
+
+        // Applies as it is, whatever its switch, schedule and pause say.
+        val focus = Temporary(focus = Pause(now, now + 100), focusApps = setOf("z"), focusRules = setOf(3, 99))
+        assertEquals(Blocked(setOf("a", "z"), setOf("b", "z"), setOf("x.org")), blocked(focus))
+        assertEquals(Blocked(emptySet(), emptySet(), emptySet()), blocked(focus, now + 100))
+
+        val limit = Temporary(usedUp = setOf("rule:3", "q"), usedUpOn = Limits.day(now))
+        assertEquals(Blocked(setOf("a", "b", "q"), setOf("a", "b", "q"), setOf("x.org")), blocked(limit))
+        assertEquals(emptyList<Rule>(), limit.rules(Limits.midnight(now, 1), listOf(work), "F", "L"))
+        assertEquals(setOf("a", "b"), Limits.apps("rule:3", listOf(work)))
+        assertEquals(emptySet<String>(), Limits.apps("rule:7", listOf(work)))
+        assertEquals(setOf("a.b"), Limits.apps("a.b", listOf(work)))
+    }
+
+    @Test fun pairingAgreesOnAKey() {
+        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        // RFC 8032, test 1: the public key for a known secret scalar.
+        val seed = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val h = java.security.MessageDigest.getInstance("SHA-512").digest(seed).copyOf(32)
+        h[0] = (h[0].toInt() and 248).toByte(); h[31] = (h[31].toInt() and 127 or 64).toByte()
+        assertEquals("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", hex((Spake2.BASE * java.math.BigInteger(1, h.reversedArray())).encode()))
+
+        val phone = Spake2(client = false, "123456".toByteArray())
+        val dalt = Spake2(client = true, "123456".toByteArray())
+        assertArrayEquals(phone.key(dalt.message), dalt.key(phone.message))
+        val wrong = Spake2(client = true, "123457".toByteArray())
+        assertFalse(phone.key(wrong.message).contentEquals(wrong.key(phone.message)))
+        assertNull(dalt.key(ByteArray(31)))
+    }
 }
