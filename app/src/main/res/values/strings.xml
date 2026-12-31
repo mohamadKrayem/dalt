@@ -355,7 +355,7 @@
     <string name="pair_failed">That didn\u2019t work</string>
     <string name="pair_failed_text">Type the code again. If its window has closed, open \u201cPair device with pairing code\u201d once more.</string>
     <string name="link_off">Turn on Wireless debugging</string>
-    <string name="link_off_text">Dalt needs it for each change, and Android turns it off when the phone restarts. Connect to Wi-Fi, turn it on in the developer options, and try again.</string>
+    <string name="link_off_text">Dalt needs it for each change, and Android usually turns it off when the phone restarts. Connect to Wi-Fi, turn it on in the developer options, and try again.</string>
     <string name="link_unpaired">Dalt isn\u2019t connected any more</string>
     <string name="link_unpaired_text">Android forgets Dalt when you haven\u2019t frozen anything or used Undo for 7 days. Connect it again.</string>
     <string name="freeze_refused">Android refused</string>
