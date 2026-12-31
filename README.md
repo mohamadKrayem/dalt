@@ -24,7 +24,7 @@ and no account, has no ads, and sends nothing to any server of its own.
 - **Schedules:** let a rule apply only on certain days and hours, or pause it for a while.
 - **Focus:** block chosen rules and apps for 25 minutes, 1 hour or 2 hours with one tap.
 - **Time limits:** choose how long you want to use an app, or all apps of a rule together, each day. After that, they have no internet until midnight.
-- **App control:** freeze apps so they can't run at all, preinstalled ones included, and undo it at any time. No root and no computer, but it needs Android 12 and a short setup.
+- **App control:** freeze apps so they can't run at all, many preinstalled ones included, and undo it at any time. No root and no computer, but it needs Android 12 and a short setup.
 - **Activity log:** see which sites the apps you choose contact, how much data they use and what was blocked. It stays on your phone.
 - **App permissions:** see which apps may use your camera, location or messages, and what is worth a look.
 - **App lock:** protect Dalt and its tile with a password or fingerprint.
